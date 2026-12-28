@@ -9,9 +9,12 @@ import dev.detekt.api.Location
 import dev.detekt.api.Rule
 import dev.detekt.api.RuleInstance
 import dev.detekt.api.Severity
+import dev.detekt.api.internal.RequiresSuppressionInfo
 import dev.detekt.api.internal.whichDetekt
 import dev.detekt.api.valueOrDefault
 import dev.detekt.core.settings.TreeReferences
+import dev.detekt.core.suppressors.SuppressionUsage
+import dev.detekt.core.suppressors.findSuppression
 import dev.detekt.core.suppressors.isSuppressedBy
 import dev.detekt.core.util.Profiler
 import dev.detekt.core.util.pathFilters
@@ -121,19 +124,28 @@ internal class Analyzer(
                     val ruleInstance = filtered.descriptor.ruleInstance
                     file.isSuppressedBy(ruleInstance.id, rule.aliases, ruleInstance.ruleSetId)
                 }
-                .partition { (_, rule) -> rule.autoCorrect }
+                .partition { (_, rule) -> rule is RequiresSuppressionInfo }
         }
-        val (correctableRules, otherRules) = selected
+        val (suppressionRules, otherRules) = selected
+        val (correctableRules, regularRules) = otherRules.partition { (_, rule) -> rule.autoCorrect }
+        val usage = if (suppressionRules.isEmpty()) null else SuppressionUsage(file)
 
-        return (correctableRules + otherRules).flatMap { (filtered, rule) ->
+        return (correctableRules + regularRules + suppressionRules).flatMap { (filtered, rule) ->
             val ruleInstance = filtered.descriptor.ruleInstance
+            if (rule is RequiresSuppressionInfo) {
+                rule.isUnusedSuppression = requireNotNull(usage)::isUnused
+            }
             val findings = profiler.span("rule", filtered.spanName, fileName) {
                 profiler.activity(filtered.spanName) { rule.visitFile(file, languageVersionSettings) }
             }
+            if (rule !is RequiresSuppressionInfo) usage?.recordRule(ruleInstance, findings)
             profiler.span("analyzer", "filter and convert findings", fileName) {
                 findings
-                    .filterNot {
-                        it.entity.ktElement.isSuppressedBy(ruleInstance.id, rule.aliases, ruleInstance.ruleSetId)
+                    .filterNot { finding ->
+                        val element = finding.entity.ktElement
+                        val match = element.findSuppression(ruleInstance.id, rule.aliases, ruleInstance.ruleSetId)
+                        if (match != null) usage?.recordSuppression(match)
+                        match != null
                     }
                     .filterSuppressedFindings(rule, analysisMode, file)
                     .map { it.toIssue(ruleInstance, ruleInstance.severity, basePath) }
