@@ -9,6 +9,7 @@ import dev.detekt.core.settings.ExtensionFacade
 import dev.detekt.core.settings.LoggingAware
 import dev.detekt.core.settings.LoggingFacade
 import dev.detekt.core.util.PerformanceMonitor
+import dev.detekt.tooling.api.AnalysisMode
 import dev.detekt.tooling.api.spec.ConfigSpec
 import dev.detekt.tooling.api.spec.ProcessingSpec
 import org.jetbrains.kotlin.utils.closeQuietly
@@ -50,6 +51,15 @@ class ProcessingSettings private constructor(
     )
 
     internal fun openAnalysisSessions(count: Int): List<EnvironmentAware> = sessions.open(count)
+
+    internal fun holdAnalysisSessions() {
+        sessions.holdSessions()
+    }
+
+    internal fun recordSessionSurvivors(stage: String) {
+        val opened = spec.projectSpec.analysisMode == AnalysisMode.Full && !spec.rulesSpec.autoCorrect
+        if (monitor.profiler.enabled && opened) sessions.recordSurvivors(stage)
+    }
 
     override fun close() {
         monitor.profiler.stage("CloseSettings") {

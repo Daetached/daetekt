@@ -10,11 +10,11 @@ internal class ProfileRuns(private val runs: List<ProfileRun>, val summary: File
         private set
 
     fun execute(arguments: List<String>, ignoreFailures: Boolean, invoke: (List<String>, Boolean) -> Unit) {
-        val completed = mutableListOf<ProfileRun>()
+        val completed = mutableListOf<CompletedRun>()
         clearEarlierOutput()
         try {
             runs.forEachIndexed { index, run ->
-                completed += run
+                completed += CompletedRun(index + 1, run, System.currentTimeMillis())
                 invoke(run.applyTo(arguments), ignoreFailures || index < runs.lastIndex)
             }
         } finally {
@@ -28,19 +28,24 @@ internal class ProfileRuns(private val runs: List<ProfileRun>, val summary: File
             ?.forEach { it.delete() }
     }
 
-    private fun writeSummary(completed: List<ProfileRun>) {
+    private fun writeSummary(completed: List<CompletedRun>) {
+        val hasStartup = completed.any { it.startupMillis != null }
         val rows = completed.mapNotNull { run ->
-            val line = run.output.takeIf { it.exists() }?.useLines { lines ->
+            val line = run.run.output.takeIf { it.exists() }?.useLines { lines ->
                 lines.firstOrNull { it.startsWith(SUMMARY_PREFIX) }
             }
+            val startup = listOf(STARTUP_KEY to run.startupMillis.orEmpty()).filter { hasStartup }
             line?.removePrefix(SUMMARY_PREFIX)?.removeSuffix(SUMMARY_SUFFIX)?.split(";")?.map { entry ->
                 entry.substringBefore("=") to entry.substringAfter("=")
-            }?.let { run to it }
+            }?.let { run to it + startup }
         }
         console = rows.map { (_, values) ->
             values.filter { it.first in CONSOLE_KEYS }.joinToString("  ") { "${it.first}=${it.second}" }
         }
-        val headers = rows.firstOrNull()?.second?.map { it.first }.orEmpty()
+        val headers = rows.map { (_, values) -> values.map { it.first } }
+            .sortedByDescending { it.size }
+            .flatten()
+            .distinct()
         val text = buildString {
             appendLine("# detekt profile summary")
             appendLine()
@@ -48,13 +53,17 @@ internal class ProfileRuns(private val runs: List<ProfileRun>, val summary: File
             appendLine()
             appendLine((listOf("run") + headers + "profile").joinToString(" | ", "| ", " |"))
             appendLine((listOf("run") + headers + "profile").joinToString(" | ", "| ", " |") { "---" })
-            rows.forEachIndexed { index, (run, values) ->
-                val cells = listOf((index + 1).toString()) + values.map { it.second } + run.output.name
+            rows.forEach { (run, values) ->
+                val byHeader = values.toMap()
+                val recorded = headers.map { byHeader[it].orEmpty() }
+                val cells = listOf(run.number.toString()) + recorded + run.run.output.name
                 appendLine(cells.joinToString(" | ", "| ", " |"))
             }
+            appendSpread(completed)
         }
         summary.parentFile.mkdirs()
         summary.writeText(text)
+        File(summary.parentFile, "${summary.nameWithoutExtension}.tsv").writeText(metricsTable(completed))
     }
 
     companion object {
@@ -62,6 +71,7 @@ internal class ProfileRuns(private val runs: List<ProfileRun>, val summary: File
         private const val SUMMARY_PREFIX = "<!-- summary: "
         private const val SUMMARY_SUFFIX = " -->"
         private const val SUMMARY_FILE_SUFFIX = "-summary.md"
+        private const val STARTUP_KEY = "startup ms"
         private val CONSOLE_KEYS = setOf(
             "sessions",
             "total s",
@@ -71,29 +81,42 @@ internal class ProfileRuns(private val runs: List<ProfileRun>, val summary: File
             "Analyzer s",
             "GC s",
             "heap pool peaks MB",
+            "earlier runs in class loader",
+            "worker CPU s",
+            "classpath validation",
+            "issues before baseline",
+            "issues checksum",
+            "reference walk ms",
+            "cores busy with other processes",
+            "least free memory MB",
+            STARTUP_KEY,
         )
+        private const val SKIP_VALIDATION_SUFFIX = ":novalidate"
 
         fun isRequested(value: String?): Boolean = value != null && value.trim() != "false"
 
         fun parse(value: String?, directory: File, taskName: String): ProfileRuns? {
             val trimmed = value?.trim()
             if (trimmed == null || !isRequested(value)) return null
-            val counts: List<Int?> = if (trimmed.isEmpty() || trimmed == "true") {
-                listOf(null)
+            val runs = if (trimmed.isEmpty() || trimmed == "true") {
+                listOf(ProfileRun(null, File(directory, "$taskName-run1-configured.md")))
             } else {
-                trimmed.split(",").map { part ->
-                    val count = part.trim().toIntOrNull()
-                    require(count != null && count >= 1) {
-                        "$PROFILE_PROPERTY must be 'true' or a comma separated list of session counts but was '$value'."
-                    }
-                    count
+                trimmed.split(",").mapIndexed { index, part ->
+                    parseRun(part.trim(), File(directory, "$taskName-run${index + 1}"))
                 }
             }
-            val runs = counts.mapIndexed { index, count ->
-                val label = count?.let { "sessions-$it" } ?: "configured"
-                ProfileRun(count, File(directory, "$taskName-run${index + 1}-$label.md"))
-            }
             return ProfileRuns(runs, File(directory, "$taskName$SUMMARY_FILE_SUFFIX"))
+        }
+
+        private fun parseRun(entry: String, prefix: File): ProfileRun {
+            val count = entry.removeSuffix(SKIP_VALIDATION_SUFFIX).toIntOrNull()
+            require(count != null && count >= 1) {
+                "$PROFILE_PROPERTY must be 'true' or a comma separated list of session counts, " +
+                    "each optionally followed by '$SKIP_VALIDATION_SUFFIX', but contained '$entry'."
+            }
+            val skipValidation = entry.endsWith(SKIP_VALIDATION_SUFFIX)
+            val label = if (skipValidation) "sessions-$count-novalidate" else "sessions-$count"
+            return ProfileRun(count, File("$prefix-$label.md"), skipValidation)
         }
     }
 }

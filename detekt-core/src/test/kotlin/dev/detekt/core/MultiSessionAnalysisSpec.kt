@@ -8,15 +8,19 @@ import dev.detekt.api.Entity
 import dev.detekt.api.FileProcessListener
 import dev.detekt.api.Finding
 import dev.detekt.api.Issue
+import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
+import dev.detekt.core.settings.currentSession
 import dev.detekt.test.utils.StringPrintStream
 import dev.detekt.tooling.api.AnalysisMode
 import dev.detekt.tooling.api.UnexpectedError
 import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.psi.KtFile
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.lang.ref.WeakReference
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -100,6 +104,23 @@ class MultiSessionAnalysisSpec {
         assertThat(own.error).isNull()
         assertThat(shared.container?.issues).hasSize(FILE_COUNT)
         assertThat(own.container?.issues).isEqualTo(shared.container?.issues)
+    }
+
+    @Test
+    fun `the analysis session survives a garbage collection between two files`(@TempDir dir: Path) {
+        assertThat(sessionsAfterCollection(dir)).hasSize(FILE_COUNT).containsOnly(true)
+    }
+
+    @Test
+    fun `an analysis session that is not held is lost in a garbage collection`(@TempDir dir: Path) {
+        System.setProperty(WEAK_SESSIONS_PROPERTY, "true")
+        val survived = try {
+            sessionsAfterCollection(dir)
+        } finally {
+            System.clearProperty(WEAK_SESSIONS_PROPERTY)
+        }
+
+        assertThat(survived).hasSize(FILE_COUNT).contains(false)
     }
 
     @Test
@@ -210,6 +231,16 @@ class MultiSessionAnalysisSpec {
         return output.toString().lineSequence().firstOrNull { "compiler errors found" in it }
     }
 
+    private fun sessionsAfterCollection(dir: Path): List<Boolean> {
+        writeSharedCallFixture(dir, FILE_COUNT)
+        writeRuleConfig(dir, "SessionProbeRule")
+        val probe = SessionProbe()
+        val rule: (Config) -> Rule = { config -> SessionProbeRule(config, probe) }
+        val result = runMultiSessionAnalysis(dir, 1, listOf(rule))
+        assertThat(result.error).isNull()
+        return probe.survived
+    }
+
     private fun probeRule(probe: ProjectProbe): List<(Config) -> Rule> =
         listOf { config -> ProjectProbeRule(config, probe) }
 
@@ -233,6 +264,7 @@ class MultiSessionAnalysisSpec {
         const val FILE_COUNT = 8
         const val SESSIONS = 3
         const val OWN_STUBS_PROPERTY = "detekt.ownSourceStubs"
+        const val WEAK_SESSIONS_PROPERTY = "detekt.weakAnalysisSessions"
         const val VISITED = "visited"
         const val ISSUES = "issues"
         val visitedKey = Key<Int>("multi session visited")
@@ -279,6 +311,28 @@ internal class ProjectProbe(parties: Int) {
 
 internal class ProjectProbeRule(config: Config, private val probe: ProjectProbe) :
     Rule(config, "Records the project of every visited file.") {
+
+    override fun visitKtFile(file: KtFile) {
+        probe.visit(file)
+    }
+}
+
+internal class SessionProbe {
+    val survived = mutableListOf<Boolean>()
+    private var previous: WeakReference<Any>? = null
+
+    fun visit(file: KtFile) {
+        previous?.let { session ->
+            System.gc()
+            survived += session.get() != null
+        }
+        previous = WeakReference(analyze(file) { currentSession() })
+    }
+}
+
+internal class SessionProbeRule(config: Config, private val probe: SessionProbe) :
+    Rule(config, "Records whether the analysis session of the previous file is still alive."),
+    RequiresAnalysisApi {
 
     override fun visitKtFile(file: KtFile) {
         probe.visit(file)

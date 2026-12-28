@@ -16,6 +16,7 @@ import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.LongAdder
 
@@ -23,6 +24,7 @@ import java.util.concurrent.atomic.LongAdder
 internal class Profiler(val enabled: Boolean) {
 
     internal val origin: Long = System.nanoTime()
+    private val startedAt: Long = System.currentTimeMillis()
     internal val fileSamples = ConcurrentLinkedQueue<FileSample>()
     internal val workerSamples = ConcurrentLinkedQueue<WorkerSample>()
     internal val stageSamples = ConcurrentLinkedQueue<StageSample>()
@@ -38,9 +40,14 @@ internal class Profiler(val enabled: Boolean) {
     @Volatile
     var fileCount: Int = 0
 
+    @Volatile
+    var earlierRuns: Int = 0
+
     private val spans = ConcurrentHashMap<String, ConcurrentHashMap<String, SpanStat>>()
     private val facts = ConcurrentLinkedQueue<Pair<String, String>>()
-    private val sampler: StackSampler? = if (enabled) StackSampler(this).also { it.start() } else null
+    private val headlines = ConcurrentLinkedQueue<Pair<String, String>>()
+    private val load by lazy { MachineLoad() }
+    private val sampler: StackSampler? = if (enabled) StackSampler(this, load).also { it.start() } else null
     private val start: Snapshot? = if (enabled) snapshot() else null
     private val jfr: JfrProfile? = if (enabled) JfrProfile.start(Thread.currentThread().name) else null
     private var pendingSpec: ProcessingSpec? = null
@@ -65,6 +72,10 @@ internal class Profiler(val enabled: Boolean) {
 
     fun fact(name: String, value: String) {
         if (enabled) facts += name to value
+    }
+
+    fun headline(name: String, value: String) {
+        if (enabled) headlines += name to value
     }
 
     fun record(category: String, name: String, nanos: Long, label: String? = null) {
@@ -166,7 +177,9 @@ internal class Profiler(val enabled: Boolean) {
         fact("analysis mode", spec.projectSpec.analysisMode.name)
         fact("input paths", spec.projectSpec.inputPaths.size.toString())
         fact("analysis sessions requested", spec.executionSpec.analysisSessions.toString())
-        fact("classpath validation", if (spec.executionSpec.validateClasspath) "on" else "off")
+        val validation = if (spec.executionSpec.validateClasspath) "on" else "off"
+        fact("classpath validation", validation)
+        headline("classpath validation", validation)
         fact("parallel flag", spec.executionSpec.parallelAnalysis.toString())
         fact("auto correct", spec.rulesSpec.autoCorrect.toString())
         fact("jdk home", spec.compilerSpec.jdkHome?.toString() ?: System.getProperty("java.home").orEmpty())
@@ -204,7 +217,7 @@ internal class Profiler(val enabled: Boolean) {
             "Stages",
             listOf(
                 "Stage", "Start s", "Wall s", "Process CPU s", "Busy cores",
-                "GC ms", "GC share", "GC runs", "Heap after MB",
+                "GC ms", "GC share", "GC runs", "Heap after MB", OTHER_CORES, FREE_MEMORY,
             ),
             stageSamples.sortedBy { it.before.nanos }.map(::stageRow),
         )
@@ -225,13 +238,59 @@ internal class Profiler(val enabled: Boolean) {
         sampler?.renderSubsystems(out)
         if (artifacts != null) {
             try {
+                sibling(artifacts, ".tsv").toFile().writeText(metrics(total))
                 sampler?.writeStacks(sibling(artifacts, ".stacks.txt"))
             } catch (error: IOException) {
-                out.appendLine("Stack dump failed: $error").appendLine()
+                out.appendLine("Metrics or stack dump failed: $error").appendLine()
             }
         }
         jfr?.finish(out, artifacts?.let { sibling(it, ".jfr") }, stageSamples.toList())
         return out.toString()
+    }
+
+    private fun metrics(total: Long): String =
+        buildString {
+            fun row(kind: String, name: String, metric: String, value: String) {
+                appendLine(listOf(kind, name, metric, value).joinToString("\t"))
+            }
+            row("kind", "name", "metric", "value")
+            listOf(
+                "start epoch ms" to startedAt.toString(),
+                WALL_MILLIS to millis(total),
+                "sessions" to sessionsUsed.toString(),
+                "files" to fileCount.toString(),
+                EARLIER_RUNS to earlierRuns.toString(),
+            ).plus(comparability()).forEach { (metric, value) -> row("run", "engine", metric, value) }
+            row("run", "workers", CPU_MILLIS, millis(workerCpuNanos()))
+            stageSamples.sortedBy { it.before.nanos }.forEach { stage ->
+                row("stage", stage.name, WALL_MILLIS, millis(stage.after.nanos - stage.before.nanos))
+                row("stage", stage.name, CPU_MILLIS, millis(stage.after.cpuNanos - stage.before.cpuNanos))
+                row("stage", stage.name, "gc ms", (stage.after.gcMillis - stage.before.gcMillis).toString())
+            }
+            workerSamples.sortedBy { it.startOffsetNanos }.forEach { worker ->
+                val name = "${worker.pass} ${worker.session}"
+                row("worker", name, WALL_MILLIS, millis(worker.wallNanos))
+                row("worker", name, CPU_MILLIS, millis(worker.cpuNanos))
+                row("worker", name, "allocated MB", megabytes(worker.allocatedBytes))
+                row("worker", name, "files", worker.stats.files.toString())
+            }
+            spans.toSortedMap().forEach { (category, stats) ->
+                stats.toSortedMap().forEach { (name, stat) ->
+                    row(category, name, "summed ms", millis(stat.nanos.sum()))
+                    row(category, name, "calls", stat.count.sum().toString())
+                    row(category, name, "max ms", millis(stat.max().first))
+                }
+            }
+        }
+
+    private fun workerCpuNanos(): Long = workerSamples.filter { it.pass != OPEN_SESSION_PASS }.sumOf { it.cpuNanos }
+
+    private fun comparability(): List<Pair<String, String>> {
+        val usage = load.total()
+        return headlines + listOf(
+            OTHER_CORES to usage?.let { decimal(it.otherCores) }.orEmpty(),
+            FREE_MEMORY to usage?.let { megabytes(it.leastFreeBytes) }.orEmpty(),
+        )
     }
 
     internal fun snapshot(): Snapshot {
@@ -269,12 +328,14 @@ internal class Profiler(val enabled: Boolean) {
             "files" to fileCount.toString(),
             "total s" to seconds(total),
         ) + phases.map { "${it.phase.name} s" to seconds(it.duration.inWholeNanoseconds) } + listOf(
+            "worker CPU s" to seconds(workerCpuNanos()),
             "process CPU s" to seconds(end.cpuNanos - begin.cpuNanos),
             "GC s" to seconds(((end.gcMillis - begin.gcMillis) * NANOS_PER_MILLI).toLong()),
             "GC runs" to (end.gcCount - begin.gcCount).toString(),
             "heap pool peaks MB" to megabytes(heapPeak()),
             "max heap MB" to megabytes(Runtime.getRuntime().maxMemory()),
-        )
+            EARLIER_RUNS to earlierRuns.toString(),
+        ) + comparability()
         appendLine(values.joinToString(";", "<!-- summary: ", " -->") { "${it.first}=${it.second}" })
         appendLine()
         table("Summary", values.map { it.first }, listOf(values.map { it.second }))
@@ -298,6 +359,7 @@ internal class Profiler(val enabled: Boolean) {
         val wall = sample.after.nanos - sample.before.nanos
         val cpu = sample.after.cpuNanos - sample.before.cpuNanos
         val gcMillis = sample.after.gcMillis - sample.before.gcMillis
+        val usage = load.usageIn(sample.name)
         return listOf(
             sample.name,
             seconds(sample.before.nanos - origin),
@@ -308,6 +370,8 @@ internal class Profiler(val enabled: Boolean) {
             percent(gcMillis * NANOS_PER_MILLI, wall.toDouble()),
             (sample.after.gcCount - sample.before.gcCount).toString(),
             megabytes(sample.after.heapUsed),
+            usage?.let { decimal(it.otherCores) }.orEmpty(),
+            usage?.let { megabytes(it.leastFreeBytes) }.orEmpty(),
         )
     }
 
@@ -444,13 +508,23 @@ internal class Profiler(val enabled: Boolean) {
         const val P90 = 0.9
         const val P99 = 0.99
         const val CHARS_UNIT = 1000.0
+        const val WALL_MILLIS = "wall ms"
+        const val CPU_MILLIS = "cpu ms"
+        const val EARLIER_RUNS = "earlier runs in class loader"
+        const val OPEN_SESSION_PASS = "open session"
+        const val OTHER_CORES = "cores busy with other processes"
+        const val FREE_MEMORY = "least free memory MB"
 
         val disabled = Profiler(false)
+
+        private val runsInClassLoader = AtomicInteger()
+
+        fun countRun(): Int = runsInClassLoader.getAndIncrement()
     }
 }
 
 @Suppress("TooManyFunctions")
-private class StackSampler(private val profiler: Profiler) {
+private class StackSampler(private val profiler: Profiler, private val load: MachineLoad) {
     private val states = HashMap<String, HashMap<String, Int>>()
     private val selfFrames = HashMap<String, HashMap<String, Int>>()
     private val selfStacks = HashMap<String, HashMap<String, Int>>()
@@ -479,12 +553,14 @@ private class StackSampler(private val profiler: Profiler) {
 
     private fun loop() {
         val threads = ManagementFactory.getThreadMXBean()
+        load.start()
         while (running) {
             try {
                 Thread.sleep(INTERVAL_MILLIS)
             } catch (_: InterruptedException) {
                 return
             }
+            load.sample(profiler.currentStage)
             val ids = profiler.sampledThreads.toLongArray()
             if (ids.isNotEmpty()) {
                 val stage = profiler.currentStage
@@ -714,6 +790,8 @@ private fun millis(nanos: Long): String = "%.1f".format(Locale.ROOT, nanos / NAN
 
 private fun megabytes(bytes: Long): String = "%.0f".format(Locale.ROOT, bytes / BYTES_PER_MEGABYTE)
 
+private fun decimal(value: Double): String = "%.2f".format(Locale.ROOT, value)
+
 private fun ratio(numerator: Double, denominator: Double): String =
     if (denominator > 0) "%.2f".format(Locale.ROOT, numerator / denominator) else ""
 
@@ -756,6 +834,9 @@ private class JfrProfile private constructor(private val recording: Recording, p
                 recording.enable("jdk.ThreadPark").withThreshold(Duration.ofMillis(WAIT_MILLIS))
                 recording.enable("jdk.GarbageCollection")
                 recording.enable("jdk.GCHeapSummary")
+                recording.enable("jdk.GCReferenceStatistics")
+                recording.enable("jdk.CodeCacheConfiguration").with("period", "endChunk")
+                recording.enable("jdk.CodeCacheStatistics").with("period", "endChunk")
                 recording.enable("jdk.Compilation").withThreshold(Duration.ZERO).withoutStackTrace()
                 recording.enable("jdk.ClassLoad").withThreshold(Duration.ZERO).withoutStackTrace()
                 if (System.getProperty(RESOLVE_PHASES_PROPERTY) == "true") {

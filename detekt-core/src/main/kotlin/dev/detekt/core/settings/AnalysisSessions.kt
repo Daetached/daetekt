@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 internal class AnalysisSessions(spec: ProcessingSpec, private val profiler: Profiler) {
 
@@ -56,6 +57,26 @@ internal class AnalysisSessions(spec: ProcessingSpec, private val profiler: Prof
         return sessions
     }
 
+    fun holdSessions() {
+        val hold = System.getProperty(WEAK_SESSIONS_PROPERTY) != "true"
+        val opened = environments()
+        opened.mapIndexed { index, environment ->
+            thread(name = "detekt-session-hold-${index + 1}", isDaemon = true) {
+                runCatching { environment.openSession(hold) }
+                    .onFailure { profiler.fact("analysis session ${index + 1} not opened", it.toString()) }
+            }
+        }.forEach(Thread::join)
+        profiler.fact("analysis sessions held", "${opened.count { it.isSessionHeld }} of ${opened.size}")
+    }
+
+    fun recordSurvivors(stage: String) {
+        val opened = environments()
+        val survivors = opened.count { it.isFirstSessionInUse() }
+        profiler.fact("analysis sessions still in use after $stage", "$survivors of ${opened.size}")
+    }
+
+    private fun environments(): List<EnvironmentFacade> = listOf(primary) + extras.map { it.get() }
+
     fun close() {
         disposeExtras()
         primary.close()
@@ -73,7 +94,9 @@ internal class AnalysisSessions(spec: ProcessingSpec, private val profiler: Prof
             val copy = configuration.copy()
             val number = firstNumber + index
             extras += pool.submit(
-                Callable { profiler.worker("open session", number) { EnvironmentFacade(copy, contents, stubs) } }
+                Callable {
+                    profiler.worker(Profiler.OPEN_SESSION_PASS, number) { EnvironmentFacade(copy, contents, stubs) }
+                }
             )
         }
         pool.shutdown()
@@ -81,5 +104,9 @@ internal class AnalysisSessions(spec: ProcessingSpec, private val profiler: Prof
 
     private fun disposeExtras() {
         extras.forEach { future -> runCatching { future.get() }.getOrNull()?.dispose() }
+    }
+
+    private companion object {
+        const val WEAK_SESSIONS_PROPERTY = "detekt.weakAnalysisSessions"
     }
 }

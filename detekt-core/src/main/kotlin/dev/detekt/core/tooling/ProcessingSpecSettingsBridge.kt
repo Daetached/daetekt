@@ -25,7 +25,12 @@ import kotlin.io.path.writeText
 
 internal fun <R> ProcessingSpec.withSettings(execute: ProcessingSettings.() -> R): R {
     val profileOutput = executionSpec.profileOutput
-    val profiler = if (profileOutput == null) Profiler.disabled else Profiler(true)
+    val earlierRunCount = Profiler.countRun()
+    val profiler = if (profileOutput == null) {
+        Profiler.disabled
+    } else {
+        Profiler(true).apply { earlierRuns = earlierRunCount }
+    }
     val monitor = PerformanceMonitor(profiler)
     try {
         profiler.describe(this)

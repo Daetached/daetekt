@@ -167,12 +167,15 @@ internal data class AnalysisSessionsArgument(val count: Int) : CliArgument {
 internal data class ValidateClasspathArgument(val validate: Boolean) :
     BoolCliArgument(!validate, SKIP_CLASSPATH_VALIDATION_PARAMETER)
 
-internal class ProfileRun(val sessions: Int?, val output: File) {
+internal class ProfileRun(val sessions: Int?, val output: File, val skipValidation: Boolean = false) {
     fun applyTo(arguments: List<String>): List<String> {
         val index = if (sessions == null) -1 else arguments.indexOf(ANALYSIS_SESSIONS_PARAMETER)
-        val kept = arguments.filterIndexed { position, _ -> index < 0 || (position != index && position != index + 1) }
+        val kept = arguments
+            .filterIndexed { position, _ -> index < 0 || (position != index && position != index + 1) }
+            .filterNot { skipValidation && it == SKIP_CLASSPATH_VALIDATION_PARAMETER }
         val sessionArguments = sessions?.let { listOf(ANALYSIS_SESSIONS_PARAMETER, it.toString()) }.orEmpty()
-        return sessionArguments + listOf(PROFILE_PARAMETER, output.absolutePath) + kept
+        val validationArguments = ValidateClasspathArgument(!skipValidation).toArgument()
+        return sessionArguments + listOf(PROFILE_PARAMETER, output.absolutePath) + validationArguments + kept
     }
 }
 

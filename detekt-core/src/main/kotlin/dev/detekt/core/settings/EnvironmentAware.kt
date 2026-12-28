@@ -15,7 +15,9 @@ import dev.detekt.tooling.api.spec.LoggingSpec
 import dev.detekt.tooling.api.spec.ProjectSpec
 import org.jetbrains.kotlin.CoreEnvironmentDeprecation
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
+import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.projectStructure.KaSourceModule
+import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.standalone.buildStandaloneAnalysisAPISession
 import org.jetbrains.kotlin.analysis.project.structure.builder.KtLibraryModuleBuilder
 import org.jetbrains.kotlin.analysis.project.structure.builder.buildKtLibraryModule
@@ -37,6 +39,7 @@ import org.jetbrains.kotlin.psi.KtFile
 import java.io.File
 import java.io.OutputStream
 import java.io.PrintStream
+import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 
 interface EnvironmentAware {
@@ -73,6 +76,15 @@ internal class EnvironmentFacade(
     private val disposable: Disposable = Disposer.newDisposable()
 
     private val released = AtomicBoolean()
+
+    @Volatile
+    private var heldSession: Any? = null
+
+    @Volatile
+    private var firstSession: WeakReference<Any>? = null
+
+    val isSessionHeld: Boolean
+        get() = heldSession != null
 
     override val languageVersionSettings: LanguageVersionSettings
         get() = configuration.languageVersionSettings
@@ -149,7 +161,19 @@ internal class EnvironmentFacade(
         }
     }
 
+    fun openSession(hold: Boolean) {
+        val session = analyze(sourceModule) { currentSession() }
+        firstSession = WeakReference(session)
+        if (hold) heldSession = session
+    }
+
+    fun isFirstSessionInUse(): Boolean {
+        val first = firstSession?.get() ?: return false
+        return first === analyze(sourceModule) { currentSession() }
+    }
+
     fun dispose() {
+        heldSession = null
         Disposer.dispose(disposable)
         if (released.compareAndSet(false, true)) ActiveEnvironments.release()
     }
@@ -158,6 +182,9 @@ internal class EnvironmentFacade(
         dispose()
     }
 }
+
+context(session: KaSession)
+internal fun currentSession(): Any = session
 
 private object ActiveEnvironments {
     private var active = 0

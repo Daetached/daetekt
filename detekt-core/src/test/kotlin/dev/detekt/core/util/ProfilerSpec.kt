@@ -100,6 +100,19 @@ class ProfilerSpec {
             .contains("| validate |", "| analyze |")
             .contains("| $MULTI_SESSION_RULE_SET:ResolvedCallRule |")
             .contains("| CloseSettings |", "| OutputReports |")
+        assertThat(dir.resolve("out/profile.tsv").readText().replace("\t", "|"))
+            .startsWith("kind|name|metric|value")
+            .contains("run|engine|sessions|$SESSIONS")
+            .contains("run|engine|earlier runs in class loader|")
+            .contains("run|engine|classpath validation|on")
+            .contains("run|engine|issues before baseline|${result.container?.issues?.size}")
+            .contains("run|engine|issues checksum|")
+            .contains("run|engine|reference walk ms|")
+            .contains("run|engine|cores busy with other processes|")
+            .contains("run|workers|cpu ms|")
+            .contains("worker|analyze 1|allocated MB|")
+            .contains("stage|ValidateClasspath|wall ms|")
+            .contains("rule|$MULTI_SESSION_RULE_SET:ResolvedCallRule|summed ms|")
     }
 
     private companion object {

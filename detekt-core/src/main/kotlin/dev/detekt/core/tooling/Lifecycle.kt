@@ -5,6 +5,7 @@ import dev.detekt.api.Config
 import dev.detekt.api.DetektVisitor
 import dev.detekt.api.Detektion
 import dev.detekt.api.FileProcessListener
+import dev.detekt.api.Issue
 import dev.detekt.api.RuleSetProvider
 import dev.detekt.core.Analyzer
 import dev.detekt.core.FileProcessorLocator
@@ -33,6 +34,7 @@ import org.jetbrains.kotlin.diagnostics.DiagnosticUtils.getLineAndColumnRangeInP
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtTreeVisitorVoid
 import java.lang.management.ManagementFactory
+import java.util.zip.CRC32
 
 internal class Lifecycle(
     val baselineConfig: Config,
@@ -53,7 +55,11 @@ internal class Lifecycle(
         val (filesToAnalyze, initialPlan) = measure(Phase.Parsing) {
             val files = settings.ktFiles
             profiler.fileCount = files.size
-            files to sessionPlan(files, analysisMode)
+            val plan = sessionPlan(files, analysisMode)
+            if (analysisMode == AnalysisMode.Full && !settings.spec.rulesSpec.autoCorrect) {
+                settings.holdAnalysisSessions()
+            }
+            files to plan
         }
         val plan = when {
             analysisMode != AnalysisMode.Full -> initialPlan
@@ -66,6 +72,7 @@ internal class Lifecycle(
                 initialPlan
             }
         }
+        settings.recordSessionSurvivors(Phase.ValidateClasspath.name)
         val (processors, rules) = measure(Phase.LoadingExtensions) {
             val rules = getRules(
                 analysisMode = analysisMode,
@@ -92,6 +99,8 @@ internal class Lifecycle(
 
         if (profiler.enabled) {
             analyzer.recordFacts()
+            profiler.recordIssues(result.issues)
+            settings.recordSessionSurvivors(Phase.Analyzer.name)
             profiler.freezeHeapPeak()
             measureTreeWalk(filesToAnalyze, rules.count { it.ruleInstance.active }, analyzer::bindTree)
         }
@@ -117,6 +126,7 @@ internal class Lifecycle(
         profiler.fact("syntax tree nodes in all files", (nodes / PLATFORM_PASSES).toString())
         profiler.fact("bare walk of every file, IntelliJ child traversal", platformWalks.joinToString { "$it ms" })
         profiler.fact("bare walk of every file, detekt child traversal", ownWalks.joinToString { "$it ms" })
+        profiler.headline("reference walk ms", ownWalks.min().toString())
         profiler.fact(
             "bare walk per active rule, CPU",
             "${ownWalks.min() * activeRules} ms with the detekt traversal, " +
@@ -215,6 +225,20 @@ internal class Lifecycle(
         const val BYTES_PER_MEGABYTE = 1024L * 1024L
     }
 }
+
+private fun Profiler.recordIssues(issues: List<Issue>) {
+    val checksum = CRC32()
+    issues.map { issue ->
+        val rule = issue.ruleInstance
+        "${rule.ruleSetId}:${rule.id} ${issue.location.path}:${issue.location.source} ${issue.message}"
+    }
+        .sorted()
+        .forEach { checksum.update(it.toByteArray()) }
+    headline("issues before baseline", issues.size.toString())
+    headline("issues checksum", checksum.value.toString(HEXADECIMAL))
+}
+
+private const val HEXADECIMAL = 16
 
 private class CompilerMessage(
     val severity: CompilerMessageSeverity,
