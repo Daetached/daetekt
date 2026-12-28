@@ -3,7 +3,10 @@ package dev.detekt.core.util
 import kotlin.time.Duration
 import kotlin.time.measureTimedValue
 
-class PerformanceMonitor internal constructor(internal val profiler: Profiler) {
+class PerformanceMonitor internal constructor(
+    internal val profiler: Profiler,
+    internal val progress: ProgressFile = ProgressFile.disabled,
+) {
 
     private val finished: MutableList<Entry> = mutableListOf()
 
@@ -14,7 +17,6 @@ class PerformanceMonitor internal constructor(internal val profiler: Profiler) {
         CreateSettings,
         ValidateConfig,
         Parsing,
-        ValidateClasspath,
         LoadingExtensions,
         Analyzer,
         Reporting,
@@ -25,6 +27,7 @@ class PerformanceMonitor internal constructor(internal val profiler: Profiler) {
     fun allFinished(): List<Entry> = finished
 
     fun <R> measure(phase: Phase, block: () -> R): R {
+        progress.phase(phase.name)
         val timedBlockExecution = profiler.stage(phase.name) { measureTimedValue { block() } }
         finished.add(Entry(phase, timedBlockExecution.duration))
         return timedBlockExecution.value

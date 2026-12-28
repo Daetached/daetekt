@@ -25,4 +25,6 @@ interface ExecutionSpec {
     val profileOutput: Path? get() = null
 
     val validateClasspath: Boolean get() = true
+
+    val cacheFile: Path? get() = null
 }

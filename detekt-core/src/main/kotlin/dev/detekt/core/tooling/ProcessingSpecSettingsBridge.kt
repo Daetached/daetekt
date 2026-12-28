@@ -12,6 +12,7 @@ import dev.detekt.core.config.validation.loadDeprecations
 import dev.detekt.core.util.PerformanceMonitor
 import dev.detekt.core.util.PerformanceMonitor.Phase
 import dev.detekt.core.util.Profiler
+import dev.detekt.core.util.ProgressFile
 import dev.detekt.tooling.api.spec.ProcessingSpec
 import dev.detekt.utils.openSafeStream
 import java.io.IOException
@@ -24,16 +25,11 @@ import kotlin.io.path.reader
 import kotlin.io.path.writeText
 
 internal fun <R> ProcessingSpec.withSettings(execute: ProcessingSettings.() -> R): R {
-    val profileOutput = executionSpec.profileOutput
-    val earlierRunCount = Profiler.countRun()
-    val profiler = if (profileOutput == null) {
-        Profiler.disabled
-    } else {
-        Profiler(true).apply { earlierRuns = earlierRunCount }
-    }
-    val monitor = PerformanceMonitor(profiler)
+    val profileOutput = executionSpec.profileOutput?.createParentDirectories()
+    val profiler = if (profileOutput == null) Profiler.disabled else Profiler(profileOutput)
+    val progress = ProgressFile.fromSystemProperties()
+    val monitor = PerformanceMonitor(profiler, progress)
     try {
-        profiler.describe(this)
         val configuration = monitor.measure(Phase.LoadConfig) {
             workaroundConfiguration(loadConfiguration())
         }
@@ -48,13 +44,19 @@ internal fun <R> ProcessingSpec.withSettings(execute: ProcessingSettings.() -> R
         }
         return result
     } finally {
-        if (profileOutput != null) writeProfile(profiler, monitor, profileOutput)
+        if (profileOutput != null) {
+            progress.phase("WriteProfile")
+            writeProfile(profiler, profileOutput)
+        }
+        progress.phase("Done")
     }
 }
 
-private fun ProcessingSpec.writeProfile(profiler: Profiler, monitor: PerformanceMonitor, output: Path) {
+private fun ProcessingSpec.writeProfile(profiler: Profiler, output: Path) {
     try {
-        output.createParentDirectories().writeText(profiler.render(monitor.allFinished(), output))
+        val report = checkNotNull(profiler.report())
+        output.writeText(report.render())
+        report.summary.forEach { loggingSpec.outputChannel.appendLine(it) }
         loggingSpec.outputChannel.appendLine("Profile written to ${output.toUri()}")
     } catch (error: IOException) {
         loggingSpec.errorChannel.appendLine("The profile could not be written to $output: $error")

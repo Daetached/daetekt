@@ -14,10 +14,6 @@ import java.util.concurrent.atomic.AtomicInteger
 internal class SourceStubs(private val sessions: Int) {
     private val stubs = ConcurrentHashMap<String, Lazy<KotlinFileStubImpl?>>()
     private val turn = AtomicInteger()
-    private val copies = AtomicInteger()
-
-    @Volatile
-    private var failed = false
 
     private val setStubTree: Method? = try {
         PsiFileImpl::class.java.getDeclaredMethod("setStubTree", PsiFileStub::class.java).apply { isAccessible = true }
@@ -36,14 +32,6 @@ internal class SourceStubs(private val sessions: Int) {
         }
     }
 
-    fun summary(): String =
-        when {
-            setStubTree == null -> "unavailable, PsiFileImpl.setStubTree was not found"
-            System.getProperty(DISABLED_PROPERTY) == "true" -> "off by $DISABLED_PROPERTY"
-            failed -> "stopped after a failed install, ${copies.get()} copies installed"
-            else -> "${copies.get()} copies installed"
-        }
-
     fun release() {
         stubs.clear()
     }
@@ -53,10 +41,8 @@ internal class SourceStubs(private val sessions: Int) {
         if (shared == null || shared.psi === file) return true
         return try {
             setter.invoke(file, shared.deepCopy())
-            copies.incrementAndGet()
             true
         } catch (_: ReflectiveOperationException) {
-            failed = true
             false
         }
     }

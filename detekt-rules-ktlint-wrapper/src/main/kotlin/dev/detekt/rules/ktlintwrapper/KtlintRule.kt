@@ -25,7 +25,6 @@ import org.jetbrains.kotlin.psi.KtAnnotated
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtStringTemplateExpression
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
-import java.nio.file.Path
 
 /**
  * Rule to detect formatting violations.
@@ -46,7 +45,7 @@ internal abstract class KtlintRule(config: Config, description: String) : Rule(c
 
     private lateinit var positionByOffset: (offset: Int) -> Pair<Int, Int>
     private lateinit var root: KtFile
-    private lateinit var originalFilePath: Path
+    private lateinit var originalFile: KtFile
     private var correcting = false
 
     override fun visit(root: KtFile) {
@@ -54,7 +53,7 @@ internal abstract class KtlintRule(config: Config, description: String) : Rule(c
         val state = sharedFileState(root, editable = correcting)
 
         this.root = state.copy
-        originalFilePath = root.absolutePath()
+        originalFile = root
         positionByOffset = state.positionByOffset
 
         wrapping.startTraversalOfAST { offset, _, errorMessage, canBeAutoCorrected ->
@@ -62,7 +61,7 @@ internal abstract class KtlintRule(config: Config, description: String) : Rule(c
             autocorrectDecision(ignored || emitFinding(offset, errorMessage, canBeAutoCorrected))
         }
         wrapping.beforeFirstNode(computeEditorConfigProperties())
-        this.root.node.visitASTNodes()
+        if (correcting) this.root.node.visitASTNodes() else state.visits().replay(wrapping)
         wrapping.afterLastNode()
 
         if (this.root === root) {
@@ -126,7 +125,7 @@ internal abstract class KtlintRule(config: Config, description: String) : Rule(c
             endSource = SourceLocation(line, column),
             // Use offset + 1 since ktlint always reports a single location.
             text = TextLocation(offset, offset + 1),
-            path = originalFilePath
+            path = originalFile.absolutePath()
         )
         val entity = Entity.from(psiElementAtOffset, location)
 
@@ -166,17 +165,8 @@ internal abstract class KtlintRule(config: Config, description: String) : Rule(c
         if (hasPsi()) {
             wrapping.beforeVisitChildNodes(this)
         }
-        if (correcting) {
-            getChildren(null).forEach {
-                it.visitASTNodes()
-            }
-        } else {
-            var child = firstChildNode
-            while (child != null) {
-                val next = child.treeNext
-                child.visitASTNodes()
-                child = next
-            }
+        getChildren(null).forEach {
+            it.visitASTNodes()
         }
         if (hasPsi()) {
             wrapping.afterVisitChildNodes(this)

@@ -21,6 +21,16 @@ private fun Config.createPathFilters(): PathFilters? {
     return PathFilters.of(includes, excludes)
 }
 
+internal class PathFilterPool {
+    private val known = HashMap<List<List<String>>, PathFilters?>()
+
+    fun of(config: Config): PathFilters? {
+        val globs = listOf(Config.INCLUDES_KEY, Config.EXCLUDES_KEY)
+            .map { config.valueOrDefault(it, emptyList<String>()) }
+        return known.getOrPut(globs) { config.pathFilters() }
+    }
+}
+
 internal fun String.indentCompat(indent: Int): String {
     val spaces = " ".repeat(indent)
     return this.lines().joinToString("\n") { spaces + it }

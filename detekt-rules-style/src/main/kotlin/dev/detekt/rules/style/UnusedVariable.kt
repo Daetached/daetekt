@@ -33,7 +33,6 @@ import org.jetbrains.kotlin.psi.psiUtil.getChildrenOfType
 import org.jetbrains.kotlin.resolution.KtResolvable
 import org.jetbrains.kotlin.resolve.source.getPsi
 import org.jetbrains.kotlin.resolve.source.toSourceElement
-import org.jetbrains.kotlin.utils.addIfNotNull
 
 /**
  * An unused variable can be removed to simplify the source file.
@@ -134,13 +133,19 @@ private class UnusedVariableVisitor(private val allowedNames: Regex) : DetektVis
 
     private fun resolveUsages() {
         if (variables.isEmpty()) return
-        val names = variables.values.mapTo(HashSet()) { it.nameAsSafeName.identifier }
-        val candidates = nameReferences.filter { it.getReferencedName() in names } +
-            argumentExpressions.filter { it !is KtNameReferenceExpression }
-        candidates.forEach { expression ->
-            analyze(expression) {
-                usedVariables.addIfNotNull(expression.resolveToLocalVariableSymbol()?.psi)
-            }
+        val byName = variables.entries.groupBy({ it.value.nameAsSafeName.identifier }, { it.key })
+        nameReferences.forEach { reference ->
+            val named = byName[reference.getReferencedName()].orEmpty()
+            if (named.any { it !in usedVariables }) markUsed(reference)
+        }
+        argumentExpressions.forEach { argument ->
+            if (argument !is KtNameReferenceExpression && usedVariables.size < variables.size) markUsed(argument)
+        }
+    }
+
+    private fun markUsed(expression: KtExpression) {
+        analyze(expression) {
+            expression.resolveToLocalVariableSymbol()?.psi?.let { if (it in variables) usedVariables.add(it) }
         }
     }
 

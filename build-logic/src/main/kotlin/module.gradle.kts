@@ -15,28 +15,39 @@ val jvmMajorVersion = versionCatalog.findVersion("jvmTarget").get().requiredVers
 
 jacoco.toolVersion = versionCatalog.findVersion("jacoco").get().requiredVersion
 
+@Suppress("MagicNumber")
+val largeSuiteForks = mapOf(
+    "detekt-rules-style" to 5,
+    "detekt-rules-standard-library" to 2,
+    "detekt-rules-potential-bugs" to 2,
+)
+
+@Suppress("MagicNumber")
+val parallelTestTasks: Int = (Runtime.getRuntime().availableProcessors() / 6).coerceAtLeast(1)
+
+val testSlots = gradle.sharedServices.registerIfAbsent("testSlots", TestSlots::class.java) {
+    maxParallelUsages = parallelTestTasks
+}
+
+tasks.withType<JavaExec>().configureEach {
+    jvmArgumentProviders.add(UnsafeMemoryAccess(javaLauncher))
+}
+
 tasks.withType<Test>().configureEach {
-    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+    if (project.name !in largeSuiteForks) usesService(testSlots)
+    @Suppress("MagicNumber")
+    val functionalForks = if (name.startsWith("functionalTest")) 4 else 1
+    maxParallelForks = largeSuiteForks[project.name] ?: functionalForks
+    systemProperty("kotlin.environment.keepalive", "true")
     systemProperty("junit.jupiter.testinstance.lifecycle.default", "per_class")
     systemProperty("junit.platform.discovery.issue.severity.critical", "INFO")
     val compileTestSnippets = providers.gradleProperty("compile-test-snippets").orNull.toBoolean()
     systemProperty("compile-test-snippets", compileTestSnippets)
 
     maxHeapSize = "3g"
+    jvmArgs("-XX:+UseSerialGC")
 
-    val testLauncher = javaLauncher
-
-    @Suppress("MagicNumber")
-    val unsafeMemoryAccessFlagSince = 23
-    jvmArgumentProviders.add(
-        CommandLineArgumentProvider {
-            if (testLauncher.get().metadata.languageVersion.asInt() >= unsafeMemoryAccessFlagSince) {
-                listOf("--sun-misc-unsafe-memory-access=allow")
-            } else {
-                emptyList()
-            }
-        }
-    )
+    jvmArgumentProviders.add(UnsafeMemoryAccess(javaLauncher))
 
     testLogging {
         // set options for log level LIFECYCLE
@@ -53,7 +64,8 @@ tasks.withType<Test>().configureEach {
     }
 
     configure<JacocoTaskExtension> {
-        excludes = listOf("org.jetbrains.kotlin.fir.analysis.diagnostics.FirErrors")
+        isEnabled = providers.environmentVariable("CI").isPresent || providers.gradleProperty("coverage").isPresent
+        includes = listOf("dev.detekt.*")
     }
 
     configure<DevelocityTestConfiguration> {

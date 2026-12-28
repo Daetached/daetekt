@@ -5,6 +5,7 @@ import dev.detekt.api.modifiedText
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtPsiFactory
 import org.jetbrains.kotlin.psi.UserDataProperty
+import java.lang.ref.WeakReference
 
 /**
  * A single physical copy of a Kotlin file, shared by every ktlint wrapping rule that visits it.
@@ -25,6 +26,11 @@ internal class KtlintFileState(
     val copyStamp: Long,
     val positionByOffset: (offset: Int) -> Pair<Int, Int>,
 ) {
+    private var recordedVisits: WeakReference<KtlintVisits>? = null
+
+    fun visits(): KtlintVisits =
+        recordedVisits?.get() ?: KtlintVisits(copy.node).also { recordedVisits = WeakReference(it) }
+
     fun servesFrom(root: KtFile, editable: Boolean): Boolean =
         if (copy === root) !editable else copy === root.ktlintFileCopy
 

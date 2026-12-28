@@ -12,7 +12,6 @@ import dev.detekt.metrics.linesOfCode
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
-import java.util.IdentityHashMap
 
 /**
  * Methods should have one responsibility. Long methods can indicate that a method handles too many cases at once.
@@ -33,12 +32,10 @@ class LongMethod(config: Config) :
 
     private val functionToLinesCache = HashMap<KtNamedFunction, Int>()
     private val functionToBodyLinesCache = HashMap<KtNamedFunction, Int>()
-    private val nestedFunctionTracking = IdentityHashMap<KtNamedFunction, HashSet<KtNamedFunction>>()
 
     override fun preVisit(root: KtFile) {
         functionToLinesCache.clear()
         functionToBodyLinesCache.clear()
-        nestedFunctionTracking.clear()
     }
 
     override fun postVisit(root: KtFile) {
@@ -67,10 +64,10 @@ class LongMethod(config: Config) :
     override fun visitNamedFunction(function: KtNamedFunction) {
         val parentMethods = function.getStrictParentOfType<KtNamedFunction>()
         val bodyEntity = function.bodyBlockExpression ?: function.bodyExpression
-        val lines = (if (parentMethods != null) function else bodyEntity)?.linesOfCode() ?: 0
+        val bodyLines = bodyEntity?.linesOfCode() ?: 0
+        val lines = if (parentMethods != null) function.linesOfCode() else bodyLines
         functionToLinesCache[function] = lines
-        functionToBodyLinesCache[function] = bodyEntity?.linesOfCode() ?: 0
-        parentMethods?.let { nestedFunctionTracking.getOrPut(it) { HashSet() }.add(function) }
+        functionToBodyLinesCache[function] = bodyLines
         super.visitNamedFunction(function)
 
         PsiTreeUtil.findChildrenOfType(function, KtNamedFunction::class.java)

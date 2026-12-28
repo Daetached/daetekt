@@ -1,7 +1,6 @@
 package dev.detekt.core.util
 
 import dev.detekt.core.tooling.DefaultDetektProvider
-import dev.detekt.core.util.PerformanceMonitor.Phase.ValidateClasspath
 import dev.detekt.test.utils.StringPrintStream
 import dev.detekt.test.utils.resourceAsPath
 import dev.detekt.tooling.api.AnalysisMode
@@ -32,7 +31,7 @@ class PerformanceMonitorSpec {
     }
 
     @Test
-    fun `all phases have a measurement except binding on light`() {
+    fun `all phases have a measurement on light`() {
         val actual = StringPrintStream()
         val spec = ProcessingSpec {
             project {
@@ -48,8 +47,6 @@ class PerformanceMonitorSpec {
 
         DefaultDetektProvider().get(spec).run()
 
-        assertThat(actual.toString())
-            .contains(PerformanceMonitor.Phase.entries.minus(ValidateClasspath).map { it.name })
-            .doesNotContain(ValidateClasspath.name)
+        assertThat(actual.toString()).contains(PerformanceMonitor.Phase.entries.map { it.name })
     }
 }

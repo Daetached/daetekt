@@ -9,6 +9,10 @@ import com.intellij.psi.impl.source.tree.LazyParseablePsiElement
 import com.intellij.psi.impl.source.tree.LeafPsiElement
 import com.intellij.psi.impl.source.tree.PsiCommentImpl
 import com.intellij.psi.impl.source.tree.PsiWhiteSpaceImpl
+import dev.detekt.api.internal.ElementKinds
+import dev.detekt.api.internal.HandledKinds
+import dev.detekt.api.internal.SubtreeIndex
+import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtTreeVisitorVoid
 
 /**
@@ -19,23 +23,49 @@ open class DetektVisitor : KtTreeVisitorVoid() {
 
     private val leafVisits: Int = LeafVisits[javaClass]
 
+    private val handledKinds: ElementKinds = HandledKinds[javaClass]
+
+    private var walking = false
+
+    private var index: SubtreeIndex? = null
+
     override fun visitElement(element: PsiElement) {
         when (element) {
             is LeafPsiElement -> Unit
 
-            is ASTDelegatePsiElement, is LazyParseablePsiElement -> {
-                var child = element.node?.firstChildNode
-                while (child != null) {
-                    if (child !is LeafPsiElement) {
-                        (child as? PsiElement ?: child.psi)?.accept(this)
-                    } else if (visitsLeaf(child)) {
-                        child.accept(this)
-                    }
-                    child = child.treeNext
+            is ASTDelegatePsiElement, is LazyParseablePsiElement, is KtFile ->
+                if (walking || handledKinds === ElementKinds.ALL) {
+                    visitChildren(element)
+                } else {
+                    startWalk(element)
                 }
-            }
 
             else -> element.acceptChildren(this)
+        }
+    }
+
+    private fun startWalk(element: PsiElement) {
+        walking = true
+        index = SubtreeIndex.of(element)
+        try {
+            visitChildren(element)
+        } finally {
+            index = null
+            walking = false
+        }
+    }
+
+    private fun visitChildren(element: PsiElement) {
+        var child = element.node?.firstChildNode
+        while (child != null) {
+            if (child !is LeafPsiElement) {
+                if (index?.mayContain(child, handledKinds) != false) {
+                    (child as? PsiElement ?: child.psi)?.accept(this)
+                }
+            } else if (visitsLeaf(child)) {
+                child.accept(this)
+            }
+            child = child.treeNext
         }
     }
 

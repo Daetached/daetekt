@@ -166,14 +166,22 @@ private class UnusedPrivatePropertyVisitor(private val allowedNames: Regex) : De
     }
 
     fun resolveUsages(file: KtFile) {
-        val declared = (classProperties + topLevelProperties).mapTo(HashSet()) { it.nameAsSafeName.identifier }
-        if (declared.isEmpty()) return
+        val byName = (classProperties + topLevelProperties)
+            .groupBy({ it.nameAsSafeName.identifier }, { it.psiOrParent })
+        if (byName.isEmpty()) return
+        val aliases = HashSet<String>()
         file.importDirectives.forEach { directive ->
             val alias = directive.aliasName
-            if (alias != null && directive.importedFqName?.shortName()?.asString() in declared) declared += alias
+            if (alias != null && directive.importedFqName?.shortName()?.asString() in byName) aliases += alias
         }
-        nameReferences.filter { it.getReferencedName() in declared }.forEach(::markUsed)
+        nameReferences.forEach { reference ->
+            val name = reference.getReferencedName()
+            if (name in aliases || byName[name].orEmpty().any(::isUnused)) markUsed(reference)
+        }
     }
+
+    private fun isUnused(property: PsiElement): Boolean =
+        property !in usedClassProperties && property !in usedTopLevelProperties
 
     private fun markUsed(expression: KtNameReferenceExpression) {
         analyze(expression) {

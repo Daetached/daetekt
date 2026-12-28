@@ -5,6 +5,7 @@ import dev.detekt.api.Entity
 import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
+import dev.detekt.api.internal.ReadsOtherFiles
 import dev.detekt.psi.getCalleeExpressionIfAny
 import dev.detekt.psi.hasAnnotation
 import dev.detekt.rules.coroutines.utils.isCoroutineScope
@@ -55,7 +56,8 @@ class CoroutineLaunchedInTestWithoutRunTest(config: Config) :
         "Launching coroutines in tests without a `runTest` block could swallow exceptions. " +
             "You should use `runTest` to avoid altering test results."
     ),
-    RequiresAnalysisApi {
+    RequiresAnalysisApi,
+    ReadsOtherFiles {
 
     private val funCoroutineLaunchesTraverseHelper = FunCoroutineLaunchesTraverseHelper()
 

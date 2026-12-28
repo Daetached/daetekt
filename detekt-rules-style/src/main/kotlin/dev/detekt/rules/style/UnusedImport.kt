@@ -69,6 +69,7 @@ class UnusedImport(config: Config) :
         }
         private val staticReferencesAsString: Set<String> by lazy {
             staticReferences
+                .filter { it.text.trim('`') in importNames }
                 .filterNot { reference ->
                     analyze(reference) {
                         @OptIn(KaExperimentalApi::class)
@@ -105,7 +106,7 @@ class UnusedImport(config: Config) :
             fun KtImportDirective.isFromSamePackage() = importedFqName?.parent() == currentPackage && alias == null
 
             fun KtImportDirective.isNotUsed(): Boolean {
-                if (aliasName in (namedReferencesInKDoc + namedReferencesAsString)) return false
+                if (aliasName in namedReferencesInKDoc || aliasName in namedReferencesAsString) return false
                 val identifier = identifier()
                 if (identifier in namedReferencesInKDoc || identifier in staticReferencesAsString) return false
                 val fqNameUsed = importPath?.fqName in fqNames || resolvedImportFqNames().any { it in fqNames }

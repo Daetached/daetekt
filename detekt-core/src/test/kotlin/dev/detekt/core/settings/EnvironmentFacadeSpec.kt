@@ -2,12 +2,14 @@ package dev.detekt.core.settings
 
 import dev.detekt.core.ProcessingSettings
 import dev.detekt.core.createProcessingSettings
+import dev.detekt.tooling.api.AnalysisMode
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnosticCheckerKind
 import org.jetbrains.kotlin.analysis.api.diagnostics.KaSeverity
 import org.jetbrains.kotlin.analysis.api.diagnostics.diagnostics
 import org.jetbrains.kotlin.analysis.api.session.analyze
+import org.jetbrains.kotlin.cli.common.CompilerSystemProperties
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayOutputStream
@@ -49,6 +51,29 @@ class EnvironmentFacadeSpec {
             assertThat(compilerErrors(source, jar)).isEmpty()
         } finally {
             if (keepalive == null) System.clearProperty(KEEPALIVE) else System.setProperty(KEEPALIVE, keepalive)
+        }
+    }
+
+    @Test
+    fun `the environment is not kept alive although a Kotlin compile task asks for it`(@TempDir dir: Path) {
+        val source = dir.resolve("Empty.kt").apply { writeText("class Empty") }
+        val keepalive = System.getProperty(KEEPALIVE)
+        System.setProperty(KEEPALIVE, "true")
+        try {
+            createProcessingSettings(source).use {
+                assertThat(CompilerSystemProperties.KOTLIN_COMPILER_ENVIRONMENT_KEEPALIVE_PROPERTY.value).isNull()
+            }
+        } finally {
+            if (keepalive == null) System.clearProperty(KEEPALIVE) else System.setProperty(KEEPALIVE, keepalive)
+        }
+    }
+
+    @Test
+    fun `files are parsed into a syntax tree right away instead of into stubs first`(@TempDir dir: Path) {
+        val source = dir.resolve("Parsed.kt").apply { writeText("class Parsed") }
+
+        createProcessingSettings(source) { project { analysisMode = AnalysisMode.Full } }.use { settings ->
+            assertThat(settings.ktFiles.single().stub).isNull()
         }
     }
 

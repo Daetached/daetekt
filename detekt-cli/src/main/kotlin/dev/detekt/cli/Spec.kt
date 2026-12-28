@@ -60,6 +60,7 @@ internal fun CliArgs.createSpec(output: Appendable, error: Appendable): Processi
             analysisSessions = args.analysisSessions
             profileOutput = args.profile
             validateClasspath = !args.skipClasspathValidation
+            cacheFile = args.cache
         }
 
         extensions {

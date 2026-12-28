@@ -5,11 +5,12 @@ import dev.detekt.api.Entity
 import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
+import dev.detekt.psi.isCalling
 import dev.detekt.psi.isMainFunction
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
-import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
-import org.jetbrains.kotlin.analysis.api.resolution.symbol
-import org.jetbrains.kotlin.analysis.api.session.analyze
+import org.jetbrains.kotlin.name.CallableId
+import org.jetbrains.kotlin.name.ClassId
+import org.jetbrains.kotlin.name.FqName
+import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
@@ -53,22 +54,17 @@ class ExitOutsideMain(config: Config) :
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
 
+        if (!expression.isCalling(exitCalls)) return
         if (expression.getStrictParentOfType<KtNamedFunction>()?.isMainFunction() == true) return
-        val fqName = analyze(expression) {
-            expression.resolveToCall()?.singleFunctionCallOrNull()?.symbol?.callableId?.asSingleFqName()
-        } ?: return
-
-        if (fqName.asString() in exitCalls) {
-            report(Finding(Entity.from(expression), description))
-        }
+        report(Finding(Entity.from(expression), description))
     }
 
     companion object {
-        val exitCalls = setOf(
-            "kotlin.system.exitProcess",
-            "java.lang.System.exit",
-            "java.lang.Runtime.exit",
-            "java.lang.Runtime.halt"
+        private val exitCalls = listOf(
+            CallableId(FqName("kotlin.system"), Name.identifier("exitProcess")),
+            CallableId(ClassId.fromString("java/lang/System"), Name.identifier("exit")),
+            CallableId(ClassId.fromString("java/lang/Runtime"), Name.identifier("exit")),
+            CallableId(ClassId.fromString("java/lang/Runtime"), Name.identifier("halt")),
         )
     }
 }

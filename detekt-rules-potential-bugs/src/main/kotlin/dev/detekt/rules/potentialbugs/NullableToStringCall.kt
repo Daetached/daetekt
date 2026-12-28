@@ -6,11 +6,8 @@ import dev.detekt.api.Entity
 import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
+import dev.detekt.psi.isCalling
 import dev.detekt.psi.isNullable
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
-import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
-import org.jetbrains.kotlin.analysis.api.resolution.symbol
-import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.name.StandardClassIds.BASE_KOTLIN_PACKAGE
@@ -60,16 +57,10 @@ class NullableToStringCall(config: Config) :
         when {
             // A safe call never returns the string "null". With an unresolved receiver it binds to
             // the nullable `Any?.toString()` extension and was reported (#9074).
-            qualifiedExpression !is KtSafeQualifiedExpression && callExpression?.calls(toString) == true ->
+            qualifiedExpression !is KtSafeQualifiedExpression && callExpression?.isCalling(toString) == true ->
                 report(qualifiedExpression ?: callExpression)
 
             stringTemplateEntry?.hasNullableExpression() == true -> report(stringTemplateEntry)
-        }
-    }
-
-    private fun KtCallExpression.calls(callableId: CallableId): Boolean {
-        analyze(this) {
-            return resolveToCall()?.singleFunctionCallOrNull()?.symbol?.callableId == callableId
         }
     }
 

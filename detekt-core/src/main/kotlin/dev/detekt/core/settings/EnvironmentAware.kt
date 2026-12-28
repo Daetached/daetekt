@@ -1,5 +1,6 @@
 package dev.detekt.core.settings
 
+import com.intellij.mock.MockProject
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
@@ -15,7 +16,9 @@ import dev.detekt.tooling.api.spec.LoggingSpec
 import dev.detekt.tooling.api.spec.ProjectSpec
 import org.jetbrains.kotlin.CoreEnvironmentDeprecation
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
+import org.jetbrains.kotlin.analysis.api.KaImplementationDetail
 import org.jetbrains.kotlin.analysis.api.KaSession
+import org.jetbrains.kotlin.analysis.api.fir.utils.KaFirCacheCleaner
 import org.jetbrains.kotlin.analysis.api.projectStructure.KaSourceModule
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.standalone.buildStandaloneAnalysisAPISession
@@ -23,6 +26,7 @@ import org.jetbrains.kotlin.analysis.project.structure.builder.KtLibraryModuleBu
 import org.jetbrains.kotlin.analysis.project.structure.builder.buildKtLibraryModule
 import org.jetbrains.kotlin.analysis.project.structure.builder.buildKtSdkModule
 import org.jetbrains.kotlin.analysis.project.structure.builder.buildKtSourceModule
+import org.jetbrains.kotlin.cli.common.CompilerSystemProperties
 import org.jetbrains.kotlin.cli.common.config.kotlinSourceRoots
 import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
 import org.jetbrains.kotlin.cli.jvm.config.jvmClasspathRoots
@@ -39,7 +43,6 @@ import org.jetbrains.kotlin.psi.KtFile
 import java.io.File
 import java.io.OutputStream
 import java.io.PrintStream
-import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 
 interface EnvironmentAware {
@@ -68,6 +71,7 @@ internal class EnvironmentFacade(
     contents: SourceContents = SourceContents(),
     stubs: SourceStubs? = null,
     onApplicationReady: () -> Unit = {},
+    onFilesCreated: (List<KtFile>) -> Unit = {},
 ) : AutoCloseable,
     EnvironmentAware {
 
@@ -80,11 +84,7 @@ internal class EnvironmentFacade(
     @Volatile
     private var heldSession: Any? = null
 
-    @Volatile
-    private var firstSession: WeakReference<Any>? = null
-
-    val isSessionHeld: Boolean
-        get() = heldSession != null
+    private var openProject: MockProject? = null
 
     override val languageVersionSettings: LanguageVersionSettings
         get() = configuration.languageVersionSettings
@@ -96,7 +96,8 @@ internal class EnvironmentFacade(
     init {
         ActiveEnvironments.acquire()
         try {
-            buildStandaloneAnalysisAPISession(disposable) {
+            val standaloneSession = buildStandaloneAnalysisAPISession(disposable) {
+                NeverCanceled.install()
                 onApplicationReady()
                 // Required for autocorrect support
                 registerProjectService(TreeAspect::class.java)
@@ -148,32 +149,31 @@ internal class EnvironmentFacade(
                         }
                         addRegularDependency(dependencies)
 
-                        languageVersionSettings = configuration.languageVersionSettings
+                        languageVersionSettings = KnownFeatures(configuration.languageVersionSettings)
                     }
                     stubs?.install(ktFiles)
+                    onFilesCreated(ktFiles)
 
                     addModule(sourceModule)
                 }
             }
+            openProject = standaloneSession.project as? MockProject
+            openProject?.removeCacheCleaner()
         } catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {
             dispose()
             throw error
         }
     }
 
-    fun openSession(hold: Boolean) {
-        val session = analyze(sourceModule) { currentSession() }
-        firstSession = WeakReference(session)
-        if (hold) heldSession = session
+    fun holdSession() {
+        heldSession = analyze(sourceModule) { currentSession() }
     }
 
-    fun isFirstSessionInUse(): Boolean {
-        val first = firstSession?.get() ?: return false
-        return first === analyze(sourceModule) { currentSession() }
-    }
+    fun shareBetweenThreads(): Boolean = openProject?.let(SharedSession::guard) == true
 
     fun dispose() {
         heldSession = null
+        openProject = null
         Disposer.dispose(disposable)
         if (released.compareAndSet(false, true)) ActiveEnvironments.release()
     }
@@ -186,8 +186,20 @@ internal class EnvironmentFacade(
 context(session: KaSession)
 internal fun currentSession(): Any = session
 
+@OptIn(KaImplementationDetail::class)
+private fun MockProject.removeCacheCleaner() {
+    picoContainer.unregisterComponent(KaFirCacheCleaner::class.java.name)
+}
+
 private object ActiveEnvironments {
     private var active = 0
+
+    init {
+        val keepalive = CompilerSystemProperties.KOTLIN_COMPILER_ENVIRONMENT_KEEPALIVE_PROPERTY.property
+        CompilerSystemProperties.systemPropertyGetter = { name ->
+            if (name == keepalive) null else System.getProperty(name)
+        }
+    }
 
     @Synchronized
     fun acquire() {
