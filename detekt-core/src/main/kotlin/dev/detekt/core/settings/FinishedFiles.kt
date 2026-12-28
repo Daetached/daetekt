@@ -74,19 +74,15 @@ internal class FinishedFiles(fileCount: Int, private val warn: (String) -> Unit)
     }
 
     private fun dropBodies(declaration: FirDeclaration) {
-        when (declaration) {
-            is FirRegularClass -> declaration.declarations.forEach(::dropBodies)
-
-            is FirNamedFunction -> if (declaration.contractDescription == null) dropBody(declaration)
-
-            is FirProperty -> if (!declaration.status.isConst) {
-                listOfNotNull(declaration.getter, declaration.setter)
-                    .filter { it.body != null }
-                    .forEach(::dropBody)
-                dropBody(declaration)
-            }
-
-            else -> Unit
+        if (declaration is FirRegularClass) {
+            declaration.declarations.forEach(::dropBodies)
+        } else if (declaration is FirNamedFunction && declaration.contractDescription == null) {
+            dropBody(declaration)
+        } else if (declaration is FirProperty && !declaration.status.isConst) {
+            listOfNotNull(declaration.getter, declaration.setter)
+                .filter { it.body != null }
+                .forEach(::dropBody)
+            dropBody(declaration)
         }
     }
 

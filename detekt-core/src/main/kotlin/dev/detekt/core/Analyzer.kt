@@ -48,11 +48,7 @@ internal class Analyzer(
     private val progress: ProgressFile = settings.monitor.progress
     private val basePath: Path = settings.spec.projectSpec.basePath
     private val treeReferences = TreeReferences()
-    private val filteredRules: List<FilteredRule> = PathFilterPool().let { pool ->
-        rules.map { descriptor ->
-            FilteredRule(descriptor, listOfNotNull(descriptor.config.parent, descriptor.config).mapNotNull(pool::of))
-        }
-    }
+    private val filteredRules: List<FilteredRule> = withFilters(rules)
     private val instances: Map<String, RuleInstance> =
         rules.map { it.ruleInstance }.associateBy { it.cacheKey }
     private val uncachedRules: List<FilteredRule> =
@@ -192,8 +188,8 @@ internal class Analyzer(
     ): List<Issue> =
         rules.flatMap { (filtered, rule) ->
             val ruleInstance = filtered.descriptor.ruleInstance
-            if (rule is RequiresSuppressionInfo) {
-                rule.isUnusedSuppression = requireNotNull(usage)::isUnused
+            if (rule is RequiresSuppressionInfo && usage != null) {
+                rule.isUnusedSuppression = usage::isUnused
             }
             val findings = profiler.rule(ruleInstance.cacheKey) { rule.visitFile(file, languageVersionSettings) }
             if (rule !is RequiresSuppressionInfo) usage?.recordRule(ruleInstance, findings)
@@ -208,6 +204,13 @@ internal class Analyzer(
                 .filterSuppressedFindings(rule, analysisMode, file)
                 .map { it.toIssue(ruleInstance, ruleInstance.severity, basePath) }
         }
+
+    private fun withFilters(rules: List<RuleDescriptor>): List<FilteredRule> {
+        val pool = PathFilterPool()
+        return rules.map { descriptor ->
+            FilteredRule(descriptor, listOfNotNull(descriptor.config.parent, descriptor.config).mapNotNull(pool::of))
+        }
+    }
 
     private class FilteredRule(val descriptor: RuleDescriptor, val filters: List<PathFilters>) {
         val aliases: Set<String> by lazy {

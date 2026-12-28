@@ -49,7 +49,7 @@ internal class HeapOwners(private val dump: File, compressedReferences: Boolean 
     }
 }
 
-private class Catalog(private val types: HeapTypes) : HeapDumpVisitor() {
+private class Catalog(private val types: HeapTypes) : HeapDumpVisitor {
     val objects = LongList()
     private val texts = HashMap<Long, String>()
 
@@ -76,7 +76,7 @@ private class Sizes(
     private val types: HeapTypes,
     private val owners: IntArray,
     private val holders: IntArray,
-) : HeapDumpVisitor() {
+) : HeapDumpVisitor {
     val objects = LongArray(types.count + 1)
     val bytes = LongArray(types.count + 1)
     val required = LongArray(types.count + 1)

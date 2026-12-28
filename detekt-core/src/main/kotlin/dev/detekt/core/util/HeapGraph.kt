@@ -6,7 +6,7 @@ import kotlin.math.abs
 internal const val GC_ROOT = -1
 
 /** The references between all objects of a heap dump. A reference that does not keep its target alive is negative. */
-internal class HeapGraph(private val index: ObjectIndex, private val types: HeapTypes) : HeapDumpVisitor() {
+internal class HeapGraph(private val index: ObjectIndex, private val types: HeapTypes) : HeapDumpVisitor {
     private val firstReference = IntArray(index.size)
     private val references = IntList().apply { add(0) }
     private val ownTypes = IntArray(index.size)

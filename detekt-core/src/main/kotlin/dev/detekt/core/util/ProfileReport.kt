@@ -9,11 +9,11 @@ private val HeldMemory.label: String
 
 @Suppress("LongParameterList")
 internal class ProfileReport(
-    private val wallNanos: Long,
-    private val workerNanos: Long,
-    private val workerWallNanos: Long,
-    private val peakBytes: Long,
-    private val headlines: List<String>,
+    wallNanos: Long,
+    workerNanos: Long,
+    workerWallNanos: Long,
+    peakBytes: Long,
+    headlines: List<String>,
     private val stages: List<Stage>,
     private val work: RecordedWork,
     private val held: List<HeldMemory>,

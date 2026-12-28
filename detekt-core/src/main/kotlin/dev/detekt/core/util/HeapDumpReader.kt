@@ -33,15 +33,15 @@ internal class ClassLayout(
     val statics: LongArray,
 )
 
-internal abstract class HeapDumpVisitor {
-    open fun text(id: Long, value: String) = Unit
-    open fun loadedClass(id: Long, nameId: Long) = Unit
-    open fun root(id: Long) = Unit
-    open fun classLayout(layout: ClassLayout) = Unit
-    open fun instance(id: Long, classId: Long, body: ByteBuffer, start: Int) = Unit
-    open fun objectArray(id: Long, length: Int) = Unit
-    open fun arrayElement(id: Long) = Unit
-    open fun primitiveArray(id: Long, bytes: Long) = Unit
+internal interface HeapDumpVisitor {
+    fun text(id: Long, value: String) = Unit
+    fun loadedClass(id: Long, nameId: Long) = Unit
+    fun root(id: Long) = Unit
+    fun classLayout(layout: ClassLayout) = Unit
+    fun instance(id: Long, classId: Long, body: ByteBuffer, start: Int) = Unit
+    fun objectArray(id: Long, length: Int) = Unit
+    fun arrayElement(id: Long) = Unit
+    fun primitiveArray(id: Long, bytes: Long) = Unit
 }
 
 internal class HeapDumpReader(file: File) : Closeable {
