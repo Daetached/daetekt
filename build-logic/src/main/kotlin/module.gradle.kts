@@ -139,10 +139,6 @@ java {
     }
 }
 
-tasks.withType<JavaCompile>().configureEach {
-    options.release = jvmMajorVersion
-}
-
 // These projects are still allowed to have kotlin-analysis-api-implementation on their compile classpath, until this is fixed: https://github.com/detekt/detekt/issues/9978
 val permittedProjectsForAaImplementation = setOf(
     "detekt-cli",
@@ -168,4 +164,8 @@ configurations.named("compileClasspath") {
             error("Usage of ${requested.group}:${requested.name} is forbidden in compileClasspath configuration.")
         }
     }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release = jvmMajorVersion
 }
