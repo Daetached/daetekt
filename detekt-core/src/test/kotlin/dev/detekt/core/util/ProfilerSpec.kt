@@ -13,6 +13,7 @@ import dev.detekt.tooling.api.AnalysisMode
 import dev.detekt.tooling.api.spec.ProcessingSpec
 import dev.detekt.tooling.api.spec.RulesSpec
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
@@ -20,6 +21,11 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 
 class ProfilerSpec {
+
+    @AfterEach
+    fun forgetHeapProperty() {
+        System.clearProperty(HEAP_PROPERTY)
+    }
 
     @Test
     fun `a disabled profiler only runs the blocks`() {
@@ -31,6 +37,7 @@ class ProfilerSpec {
 
     @Test
     fun `a profiled run says where time and memory go and leaves no heap dump behind`(@TempDir dir: Path) {
+        System.setProperty(HEAP_PROPERTY, "true")
         writeSharedCallFixture(dir, FILE_COUNT)
         writeRuleConfig(dir, "ResolvedCallRule")
         val profile = dir.resolve("out/profile.md")

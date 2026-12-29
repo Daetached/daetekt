@@ -34,6 +34,8 @@ import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 class SafeCast(config: Config) : Rule(config, "Prefer to use a safe cast instead of if-else-null.") {
 
     override fun visitIfExpression(expression: KtIfExpression) {
+        super.visitIfExpression(expression)
+
         val condition = expression.condition
         if (condition is KtIsExpression) {
             val leftHandSide = condition.leftHandSide

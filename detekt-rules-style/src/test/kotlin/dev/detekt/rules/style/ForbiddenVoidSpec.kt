@@ -17,6 +17,14 @@ class ForbiddenVoidSpec(val env: KotlinEnvironmentContainer) {
     val subject = ForbiddenVoid(Config.empty)
 
     @Test
+    fun `reports Void in the type arguments of another type`() {
+        val code = """
+            val list: List<Map<String, Void>> = emptyList()
+        """.trimIndent()
+        assertThat(subject.lintWithContext(env, code)).hasSize(1)
+    }
+
+    @Test
     fun `should report all Void type usage`() {
         val code = """
             lateinit var c: () -> Void

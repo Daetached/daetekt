@@ -19,12 +19,17 @@ import org.jetbrains.kotlin.psi.KtNamedFunction
 
 sealed class FunctionMatcher {
 
+    protected abstract val fullyQualifiedName: String
+
+    val simpleName: String
+        get() = fullyQualifiedName.substringAfterLast(DOT)
+
     abstract fun match(function: KtNamedFunction, fullAnalysis: Boolean): Boolean
 
     abstract fun match(propertySymbol: KaPropertySymbol?, symbol: KaCallableSymbol): Boolean
     abstract fun match(symbol: KaCallableSymbol): Boolean
 
-    internal data class NameOnly(private val fullyQualifiedName: String) : FunctionMatcher() {
+    internal data class NameOnly(override val fullyQualifiedName: String) : FunctionMatcher() {
 
         override fun match(function: KtNamedFunction, fullAnalysis: Boolean): Boolean =
             function.name == fullyQualifiedName ||
@@ -45,7 +50,7 @@ sealed class FunctionMatcher {
         override fun toString(): String = fullyQualifiedName
     }
 
-    internal data class WithParameters(private val fullyQualifiedName: String, private val parameters: List<String>) :
+    internal data class WithParameters(override val fullyQualifiedName: String, private val parameters: List<String>) :
         FunctionMatcher() {
 
         override fun match(function: KtNamedFunction, fullAnalysis: Boolean): Boolean {
@@ -78,12 +83,8 @@ sealed class FunctionMatcher {
             }
 
         override fun match(symbol: KaCallableSymbol): Boolean {
-            if (symbol.asFqNameString() != fullyQualifiedName) return false
-
-            symbol as KaFunctionSymbol
-            val encounteredParamTypes = getParams(symbol)
-
-            return encounteredParamTypes == parameters
+            if (symbol !is KaFunctionSymbol || symbol.asFqNameString() != fullyQualifiedName) return false
+            return getParams(symbol) == parameters
         }
 
         private fun getParams(symbol: KaFunctionSymbol): List<String?> =
@@ -104,6 +105,8 @@ sealed class FunctionMatcher {
     }
 
     companion object {
+        private const val DOT = "."
+
         fun fromFunctionSignature(methodSignature: String): FunctionMatcher {
             @Suppress("TooGenericExceptionCaught", "UnsafeCallOnNullableType")
             try {

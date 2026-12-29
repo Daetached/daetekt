@@ -53,7 +53,7 @@ class Location(val source: SourceLocation, val endSource: SourceLocation, val te
             )
 
         private fun lineAndColumn(element: PsiElement, range: TextRange): PsiDiagnosticUtils.LineAndColumn =
-            if (element.containingFile.text.isNotEmpty()) {
+            if (element.containingFile.textLength > 0) {
                 PsiDiagnosticUtils.offsetToLineAndColumn(
                     element.containingFile.viewProvider.document,
                     range.startOffset

@@ -100,8 +100,7 @@ class FunCoroutineLaunchesTraverseHelper {
         val traversedFunctions = mutableSetOf<KtNamedFunction>()
 
         fun checkFunctionAndSaveToCache(function: KtNamedFunction, parents: List<KtNamedFunction> = emptyList()) {
-            val isLaunching = function.isLaunchingCoroutine()
-            exploredFunctionsCache.putIfAbsent(function, isLaunching)
+            val isLaunching = exploredFunctionsCache.getOrPut(function) { function.isLaunchingCoroutine() }
 
             if (isLaunching) {
                 parents.forEach { exploredFunctionsCache[it] = true }

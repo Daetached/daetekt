@@ -66,6 +66,8 @@ class SuspendFunWithFlowReturnType(config: Config) :
     RequiresAnalysisApi {
 
     override fun visitNamedFunction(function: KtNamedFunction) {
+        super.visitNamedFunction(function)
+
         val suspendModifier = function.modifierList?.getModifier(KtTokens.SUSPEND_KEYWORD) ?: return
         if (!analyze(function) { function.returnType.isSubtypeOf(CoroutineClassIds.Flow) }) return
         report(

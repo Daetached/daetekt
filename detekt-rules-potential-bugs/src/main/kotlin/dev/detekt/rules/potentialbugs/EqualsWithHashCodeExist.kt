@@ -1,6 +1,5 @@
 package dev.detekt.rules.potentialbugs
 
-import com.intellij.psi.PsiFile
 import dev.detekt.api.ActiveByDefault
 import dev.detekt.api.Config
 import dev.detekt.api.Entity
@@ -10,7 +9,6 @@ import dev.detekt.psi.isEqualsFunction
 import dev.detekt.psi.isHashCodeFunction
 import org.jetbrains.kotlin.psi.KtClass
 import org.jetbrains.kotlin.psi.KtClassOrObject
-import org.jetbrains.kotlin.psi.KtNamedFunction
 
 /**
  * When a class overrides the equals() method it should also override the hashCode() method.
@@ -51,23 +49,12 @@ class EqualsWithHashCodeExist(config: Config) :
             "override the inherited and call the super method for clarification."
     ) {
 
-    private val queue = ArrayDeque<ViolationHolder>(MAXIMUM_EXPECTED_NESTED_CLASSES)
-
-    private data class ViolationHolder(var equals: Boolean = false, var hashCode: Boolean = false) {
-        fun violation() = equals xor hashCode
-    }
-
-    override fun visitFile(file: PsiFile) {
-        queue.clear()
-        super.visitFile(file)
-    }
-
     override fun visitClassOrObject(classOrObject: KtClassOrObject) {
+        super.visitClassOrObject(classOrObject)
         if (classOrObject is KtClass && classOrObject.isData()) return
 
-        queue.addFirst(ViolationHolder())
-        super.visitClassOrObject(classOrObject)
-        if (queue.removeFirst().violation()) {
+        val functions = classOrObject.body?.functions.orEmpty()
+        if (functions.any { it.isEqualsFunction() } != functions.any { it.isHashCodeFunction() }) {
             report(
                 Finding(
                     Entity.atName(classOrObject),
@@ -77,13 +64,4 @@ class EqualsWithHashCodeExist(config: Config) :
             )
         }
     }
-
-    override fun visitNamedFunction(function: KtNamedFunction) {
-        if (!function.isTopLevel) {
-            if (function.isEqualsFunction()) queue.first().equals = true
-            if (function.isHashCodeFunction()) queue.first().hashCode = true
-        }
-    }
 }
-
-private const val MAXIMUM_EXPECTED_NESTED_CLASSES = 5

@@ -5,8 +5,6 @@ import com.intellij.psi.impl.file.impl.JavaFileManager
 import org.jetbrains.kotlin.analysis.api.KaPlatformInterface
 import org.jetbrains.kotlin.analysis.api.platform.java.KotlinJavaModuleAccessibilityChecker
 import org.jetbrains.kotlin.analysis.api.platform.java.KotlinJavaModuleAnnotationsProvider
-import org.jetbrains.kotlin.analysis.api.platform.packages.KotlinPackagePartProviderFactory
-import org.jetbrains.kotlin.load.kotlin.PackagePartProvider
 import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
@@ -23,7 +21,6 @@ internal object SharedSession {
         val lock = Any()
         return try {
             guardFileManager(project.getService(JavaFileManager::class.java), lock)
-            guardService(project, KotlinPackagePartProviderFactory::class.java, lock)
             guardService(project, KotlinJavaModuleAccessibilityChecker::class.java, lock)
             guardService(project, KotlinJavaModuleAnnotationsProvider::class.java, lock)
             true
@@ -59,7 +56,7 @@ internal object SharedSession {
             .toList()
             .toTypedArray()
         return Proxy.newProxyInstance(target.javaClass.classLoader, interfaces) { _, method, arguments ->
-            val result = synchronized(lock) {
+            synchronized(lock) {
                 try {
                     @Suppress("SpreadOperator")
                     method.invoke(target, *(arguments ?: emptyArray()))
@@ -67,7 +64,6 @@ internal object SharedSession {
                     throw error.targetException
                 }
             }
-            if (result is PackagePartProvider) guarded(result, lock) else result
         }
     }
 }

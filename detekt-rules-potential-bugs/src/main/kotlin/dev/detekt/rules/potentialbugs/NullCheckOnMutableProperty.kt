@@ -22,9 +22,12 @@ import org.jetbrains.kotlin.psi.KtConstantExpression
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtIfExpression
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
+import org.jetbrains.kotlin.psi.KtNamedDeclaration
+import org.jetbrains.kotlin.psi.KtParameter
 import org.jetbrains.kotlin.psi.KtPrimaryConstructor
 import org.jetbrains.kotlin.psi.KtProperty
 import org.jetbrains.kotlin.psi.KtReferenceExpression
+import org.jetbrains.kotlin.psi.psiUtil.forEachDescendantOfType
 import org.jetbrains.kotlin.resolution.KtResolvableCall
 
 /**
@@ -60,29 +63,23 @@ class NullCheckOnMutableProperty(config: Config) :
     RequiresAnalysisApi {
 
     override fun visitKtFile(file: KtFile) {
-        super.visitKtFile(file)
-        NullCheckVisitor().visitKtFile(file)
+        val mutableProperties = mutableSetOf<FqName>()
+        file.forEachDescendantOfType<KtNamedDeclaration> { declaration ->
+            if (declaration.isMutableProperty()) declaration.fqName?.let { mutableProperties += it }
+        }
+        if (mutableProperties.isNotEmpty()) NullCheckVisitor(mutableProperties).visitKtFile(file)
     }
 
-    private inner class NullCheckVisitor : DetektVisitor() {
-        private val mutableProperties = mutableSetOf<FqName>()
+    private fun KtNamedDeclaration.isMutableProperty(): Boolean =
+        when (this) {
+            is KtParameter -> isMutable && ownerFunction is KtPrimaryConstructor
+            is KtProperty -> isVar || getter != null
+            else -> false
+        }
+
+    private inner class NullCheckVisitor(private val mutableProperties: Set<FqName>) : DetektVisitor() {
+        private val mutableNames = mutableProperties.mapTo(HashSet()) { it.shortName().asString() }
         private val candidateProperties = mutableMapOf<FqName, MutableList<KtIfExpression>>()
-
-        override fun visitPrimaryConstructor(constructor: KtPrimaryConstructor) {
-            super.visitPrimaryConstructor(constructor)
-            constructor.valueParameters.asSequence()
-                .filter { it.isMutable }
-                .mapNotNull { it.fqName }
-                .forEach(mutableProperties::add)
-        }
-
-        override fun visitProperty(property: KtProperty) {
-            super.visitProperty(property)
-            val fqName = property.fqName
-            if (fqName != null && (property.isVar || property.getter != null)) {
-                mutableProperties.add(fqName)
-            }
-        }
 
         override fun visitIfExpression(expression: KtIfExpression) {
             // Extract all possible null-checks within the if-expression.
@@ -120,6 +117,8 @@ class NullCheckOnMutableProperty(config: Config) :
 
         override fun visitReferenceExpression(expression: KtReferenceExpression) {
             super.visitReferenceExpression(expression)
+            if (candidateProperties.isEmpty()) return
+            if (expression is KtNameReferenceExpression && expression.getReferencedName() !in mutableNames) return
             analyze(expression) {
                 (expression as? KtResolvableCall)?.tryResolveCall()
                     ?.single

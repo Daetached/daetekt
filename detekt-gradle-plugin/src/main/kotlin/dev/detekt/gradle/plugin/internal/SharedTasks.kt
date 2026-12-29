@@ -2,6 +2,7 @@ package dev.detekt.gradle.plugin.internal
 
 import dev.detekt.gradle.Detekt
 import dev.detekt.gradle.DetektCreateBaselineTask
+import dev.detekt.gradle.extensions.CompiledCode
 import dev.detekt.gradle.extensions.DetektExtension
 import dev.detekt.gradle.internal.addVariantName
 import dev.detekt.gradle.internal.existingVariantOrBaseFile
@@ -13,6 +14,7 @@ import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskProvider
 import org.jetbrains.kotlin.gradle.dsl.ExplicitApiMode
 import org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension
+import org.jetbrains.kotlin.gradle.plugin.KotlinBasePlugin
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
 import org.jetbrains.kotlin.gradle.plugin.KotlinTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
@@ -41,6 +43,7 @@ internal fun Project.registerJvmCompilationDetektTask(
             classes,
             siblingTask.flatMap { it.friendPaths.elements }
         )
+        detektTask.compiledCode.describe(project, siblingTask, classes)
         detektTask.apiVersion.convention(
             siblingTask.flatMap { it.compilerOptions.apiVersion }.map { it.version }
         )
@@ -100,6 +103,7 @@ internal fun Project.registerJvmCompilationCreateBaselineTask(
             classes,
             siblingTask.flatMap { it.friendPaths.elements }
         )
+        createBaselineTask.compiledCode.describe(project, siblingTask, classes)
         createBaselineTask.apiVersion.convention(
             siblingTask.flatMap { it.compilerOptions.apiVersion }.map { it.version }
         )
@@ -133,6 +137,18 @@ internal fun Project.registerJvmCompilationCreateBaselineTask(
             "Creates detekt baseline for ${compilation.name} classes with type resolution"
         }
     }
+}
+
+private fun CompiledCode.describe(project: Project, compile: Provider<KotlinJvmCompile>, output: FileCollection) {
+    sources.from(compile.flatMap { it.sources.elements })
+    libraries.from(compile.flatMap { it.libraries.elements })
+    classes.from(output)
+    kotlinVersion.convention(
+        project.provider { project.plugins.withType(KotlinBasePlugin::class.java).firstOrNull()?.pluginVersion }
+    )
+    languageVersion.convention(compile.flatMap { it.compilerOptions.languageVersion }.map { it.version })
+    apiVersion.convention(compile.flatMap { it.compilerOptions.apiVersion }.map { it.version })
+    freeCompilerArgs.convention(compile.flatMap { it.compilerOptions.freeCompilerArgs })
 }
 
 internal fun Project.mapExplicitArgMode(): Provider<String> =

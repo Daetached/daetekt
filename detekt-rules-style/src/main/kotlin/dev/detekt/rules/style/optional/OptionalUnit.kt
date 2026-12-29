@@ -77,16 +77,18 @@ class OptionalUnit(config: Config) :
     }
 
     override fun visitBlockExpression(expression: KtBlockExpression) {
-        val statements = expression.statements
-        val lastStatement = statements.lastOrNull() ?: return
+        val units = expression.statements.filter { it is KtNameReferenceExpression && it.text == UNIT }
+        if (units.isNotEmpty()) reportUnusedUnits(expression, units)
 
+        super.visitBlockExpression(expression)
+    }
+
+    private fun reportUnusedUnits(expression: KtBlockExpression, units: List<KtExpression>) {
         analyze(expression) {
-            statements
+            units
                 .filter {
                     when {
-                        it !is KtNameReferenceExpression || it.text != UNIT -> false
-
-                        it != lastStatement -> true
+                        it != expression.statements.last() -> true
 
                         !it.isUsedAsExpression -> true
 
@@ -106,8 +108,6 @@ class OptionalUnit(config: Config) :
                     )
                 }
         }
-
-        super.visitBlockExpression(expression)
     }
 
     @OptIn(KaIdeApi::class)
@@ -153,11 +153,10 @@ class OptionalUnit(config: Config) :
         "The function ${function.name} defines a return type of Unit. This is unnecessary and can safely be removed."
 
     private fun KtExpression.isGenericOrNothingType(): Boolean {
+        val resolvable = this as? KtResolvableCall
         analyze(this) {
-            val isGenericType = ((this@isGenericOrNothingType as? KtResolvableCall)?.tryResolveCall()?.single
-                as? KaCallableMemberCall<*, *>)
-                ?.symbol
-                ?.returnType is KaTypeParameterType
+            val call = resolvable?.tryResolveCall()?.single as? KaCallableMemberCall<*, *>
+            val isGenericType = call?.symbol?.returnType is KaTypeParameterType
             val isNothingType = expressionType?.classId == KaStandardTypeClassIds.NOTHING
             // Either the function initializer returns Nothing or it is a generic function
             // into which Unit is passed, but not both.

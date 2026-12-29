@@ -25,6 +25,8 @@ class DocumentationOverPrivateFunction(config: Config) :
     ) {
 
     override fun visitNamedFunction(function: KtNamedFunction) {
+        super.visitNamedFunction(function)
+
         if (function.hasKDocInPrivateMember()) {
             report(
                 Finding(

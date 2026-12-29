@@ -31,10 +31,10 @@ class AnalysisFacade(private val spec: ProcessingSpec) : Detekt {
                         monitor.profiler.stage("OutputReports") {
                             OutputFacade(this).run(detektion, if (fail != null) Show else Hidden)
                         }
+                        DefaultAnalysisResult(detektion, fail)
                     } catch (ex: Exception) {
                         DefaultAnalysisResult(detektion, UnexpectedError(ex))
                     }
-                    DefaultAnalysisResult(detektion, fail)
                 },
                 onFailure = { error ->
                     DefaultAnalysisResult(null, if (error is InvalidConfig) error else UnexpectedError(error))

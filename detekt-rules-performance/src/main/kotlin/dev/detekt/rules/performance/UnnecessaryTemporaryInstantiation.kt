@@ -31,6 +31,8 @@ class UnnecessaryTemporaryInstantiation(config: Config) :
     private val types: Set<String> = hashSetOf("Boolean", "Byte", "Short", "Integer", "Long", "Float", "Double")
 
     override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
+
         if (isPrimitiveWrapperType(expression.calleeExpression) &&
             expression.nextSibling?.nextSibling?.text == "toString()"
         ) {

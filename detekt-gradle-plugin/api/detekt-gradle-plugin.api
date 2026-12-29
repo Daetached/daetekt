@@ -1,6 +1,7 @@
 public abstract class dev/detekt/gradle/Detekt : org/gradle/api/tasks/SourceTask {
 	public fun <init> (Lorg/gradle/api/model/ObjectFactory;Lorg/gradle/workers/WorkerExecutor;Lorg/gradle/api/provider/ProviderFactory;)V
 	public final fun check ()V
+	public final fun compiledCode (Lorg/gradle/api/Action;)V
 	public abstract fun getAllRules ()Lorg/gradle/api/provider/Property;
 	public abstract fun getAnalysisSessions ()Lorg/gradle/api/provider/Property;
 	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
@@ -9,6 +10,7 @@ public abstract class dev/detekt/gradle/Detekt : org/gradle/api/tasks/SourceTask
 	public abstract fun getBaseline ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getBuildUponDefaultConfig ()Lorg/gradle/api/provider/Property;
 	public abstract fun getClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getCompiledCode ()Ldev/detekt/gradle/extensions/CompiledCode;
 	public abstract fun getConfig ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getDebug ()Lorg/gradle/api/provider/Property;
 	public abstract fun getDetektClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
@@ -28,6 +30,7 @@ public abstract class dev/detekt/gradle/Detekt : org/gradle/api/tasks/SourceTask
 	public abstract fun getPluginClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public fun getReports ()Ldev/detekt/gradle/extensions/DetektReports;
 	public fun getSource ()Lorg/gradle/api/file/FileTree;
+	public abstract fun getTrustCompilation ()Lorg/gradle/api/provider/Property;
 	public abstract fun getValidateClasspath ()Lorg/gradle/api/provider/Property;
 	public final fun reports (Lorg/gradle/api/Action;)V
 }
@@ -35,6 +38,7 @@ public abstract class dev/detekt/gradle/Detekt : org/gradle/api/tasks/SourceTask
 public abstract class dev/detekt/gradle/DetektCreateBaselineTask : org/gradle/api/tasks/SourceTask {
 	public fun <init> (Lorg/gradle/workers/WorkerExecutor;Lorg/gradle/api/provider/ProviderFactory;)V
 	public final fun baseline ()V
+	public final fun compiledCode (Lorg/gradle/api/Action;)V
 	public abstract fun getAllRules ()Lorg/gradle/api/provider/Property;
 	public abstract fun getAnalysisSessions ()Lorg/gradle/api/provider/Property;
 	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
@@ -43,6 +47,7 @@ public abstract class dev/detekt/gradle/DetektCreateBaselineTask : org/gradle/ap
 	public abstract fun getBaseline ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getBuildUponDefaultConfig ()Lorg/gradle/api/provider/Property;
 	public abstract fun getClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getCompiledCode ()Ldev/detekt/gradle/extensions/CompiledCode;
 	public abstract fun getConfig ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getDebug ()Lorg/gradle/api/provider/Property;
 	public abstract fun getDetektClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
@@ -59,6 +64,7 @@ public abstract class dev/detekt/gradle/DetektCreateBaselineTask : org/gradle/ap
 	public abstract fun getParallel ()Lorg/gradle/api/provider/Property;
 	public abstract fun getPluginClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public fun getSource ()Lorg/gradle/api/file/FileTree;
+	public abstract fun getTrustCompilation ()Lorg/gradle/api/provider/Property;
 	public abstract fun getValidateClasspath ()Lorg/gradle/api/provider/Property;
 }
 
@@ -68,6 +74,16 @@ public abstract class dev/detekt/gradle/DetektGenerateConfigTask : org/gradle/ap
 	public abstract fun getConfigFile ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getDetektClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getPluginClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
+}
+
+public abstract interface class dev/detekt/gradle/extensions/CompiledCode {
+	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getClasses ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getFreeCompilerArgs ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getKotlinVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getLanguageVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getLibraries ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getSources ()Lorg/gradle/api/file/ConfigurableFileCollection;
 }
 
 public abstract class dev/detekt/gradle/extensions/CustomDetektReport {
@@ -103,6 +119,7 @@ public abstract interface class dev/detekt/gradle/extensions/DetektExtension {
 	public abstract fun getReportsDir ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getSource ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getToolVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getTrustCompilation ()Lorg/gradle/api/provider/Property;
 	public abstract fun getValidateClasspath ()Lorg/gradle/api/provider/Property;
 }
 

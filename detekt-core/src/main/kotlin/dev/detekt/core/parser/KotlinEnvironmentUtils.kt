@@ -108,7 +108,12 @@ private fun ArgumentParseDiagnostic.message(): String =
 
         is ArgumentParseDiagnostic.InvalidArgument -> "Invalid argument: $argument"
 
-        else -> "Invalid compiler arguments: ${this::class.simpleName}"
+        is ArgumentParseDiagnostic.UnknownExtraFlag,
+        is ArgumentParseDiagnostic.ExtraArgumentInObsoleteForm,
+        is ArgumentParseDiagnostic.ArgumentWithDeprecatedName,
+        is ArgumentParseDiagnostic.InternalArgumentError,
+        is ArgumentParseDiagnostic.InternalArgumentWarning,
+        -> "Invalid compiler arguments: ${this::class.simpleName}"
     }
 
 private fun collectSources(root: Path, javaFiles: MutableList<File>, kotlinFiles: MutableList<String>) {

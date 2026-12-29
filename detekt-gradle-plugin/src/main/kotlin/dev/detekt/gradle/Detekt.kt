@@ -1,9 +1,11 @@
 package dev.detekt.gradle
 
 import dev.detekt.detekt_gradle_plugin.BuildConfig
+import dev.detekt.gradle.extensions.CompiledCode
 import dev.detekt.gradle.extensions.DetektReportType
 import dev.detekt.gradle.extensions.DetektReports
 import dev.detekt.gradle.extensions.FailOnSeverity
+import dev.detekt.gradle.internal.AnalyzedCode
 import dev.detekt.gradle.internal.detektProcess
 import dev.detekt.gradle.invoke.AllRulesArgument
 import dev.detekt.gradle.invoke.AnalysisSessionsArgument
@@ -132,6 +134,12 @@ abstract class Detekt @Inject constructor(
     @get:Internal
     abstract val validateClasspath: Property<Boolean>
 
+    @get:Internal
+    abstract val trustCompilation: Property<Boolean>
+
+    @get:Nested
+    abstract val compiledCode: CompiledCode
+
     @get:Input
     abstract val disableDefaultRuleSets: Property<Boolean>
 
@@ -222,7 +230,7 @@ abstract class Detekt @Inject constructor(
             DebugArgument(debug.get()),
             ParallelArgument(parallel.get()),
             AnalysisSessionsArgument(analysisSessions.get()),
-            ValidateClasspathArgument(validateClasspath.get()),
+            ValidateClasspathArgument(validateClasspath.get() && !isAlreadyCompiled()),
             CacheArgument(buildFileIf(cacheProperty, "detekt-cache/$name.bin")),
             ProfileArgument(profileFile),
             BuildUponDefaultConfigArgument(buildUponDefaultConfig.get()),
@@ -244,11 +252,35 @@ abstract class Detekt @Inject constructor(
             .plus("-no-stdlib")
             .plus("-no-reflect")
 
+    private fun isAlreadyCompiled(): Boolean {
+        if (!trustCompilation.get()) return false
+        val analyzed = AnalyzedCode(
+            sources = source.files,
+            libraries = libraries.files,
+            languageVersion = languageVersion.orNull,
+            apiVersion = apiVersion.orNull,
+            freeCompilerArgs = freeCompilerArgs.get(),
+        )
+        val difference = analyzed.differenceFrom(compiledCode)
+        logger.info(
+            if (difference == null) {
+                "$name does not check for compiler errors, because an earlier step compiled the same code."
+            } else {
+                "$name checks for compiler errors, because $difference."
+            }
+        )
+        return difference == null
+    }
+
     @InputFiles
     @SkipWhenEmpty
     @IgnoreEmptyDirectories
     @PathSensitive(PathSensitivity.RELATIVE)
     override fun getSource(): FileTree = super.getSource()
+
+    fun compiledCode(configure: Action<in CompiledCode>) {
+        configure.execute(compiledCode)
+    }
 
     fun reports(configure: Action<DetektReports>) {
         configure.execute(reports)

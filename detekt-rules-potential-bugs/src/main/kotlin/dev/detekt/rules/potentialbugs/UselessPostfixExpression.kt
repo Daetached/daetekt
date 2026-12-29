@@ -58,13 +58,17 @@ class UselessPostfixExpression(config: Config) :
     var properties = emptySet<String?>()
 
     override fun visitClass(klass: KtClass) {
+        val outerProperties = properties
         properties = klass.getProperties()
             .map { it.name }
             .union(klass.primaryConstructorParameters.filter { it.isPropertyParameter() }.map { it.name })
         super.visitClass(klass)
+        properties = outerProperties
     }
 
     override fun visitReturnExpression(expression: KtReturnExpression) {
+        super.visitReturnExpression(expression)
+
         val postfixExpression = expression.returnedExpression?.asPostFixExpression()
 
         if (postfixExpression != null && postfixExpression.shouldBeReported()) {
@@ -78,6 +82,8 @@ class UselessPostfixExpression(config: Config) :
     }
 
     override fun visitBinaryExpression(expression: KtBinaryExpression) {
+        super.visitBinaryExpression(expression)
+
         val postfixExpression = expression.right?.asPostFixExpression()
         val leftIdentifierText = expression.left?.text
         postfixExpression?.let { checkPostfixExpression(it, leftIdentifierText) }

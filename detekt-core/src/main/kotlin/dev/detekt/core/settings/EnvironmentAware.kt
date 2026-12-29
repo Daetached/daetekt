@@ -29,6 +29,7 @@ import org.jetbrains.kotlin.analysis.project.structure.builder.buildKtSourceModu
 import org.jetbrains.kotlin.cli.common.CompilerSystemProperties
 import org.jetbrains.kotlin.cli.common.config.kotlinSourceRoots
 import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreApplicationEnvironment
+import org.jetbrains.kotlin.cli.jvm.compiler.jarfs.FastJarFileSystem
 import org.jetbrains.kotlin.cli.jvm.config.jvmClasspathRoots
 import org.jetbrains.kotlin.cli.jvm.modules.CoreJrtFileSystem
 import org.jetbrains.kotlin.config.CompilerConfiguration
@@ -79,6 +80,8 @@ internal class EnvironmentFacade(
 
     private val disposable: Disposable = Disposer.newDisposable()
 
+    private val jars: FastJarFileSystem? = FastJarFileSystem.createIfUnmappingPossible()
+
     private val released = AtomicBoolean()
 
     @Volatile
@@ -97,6 +100,7 @@ internal class EnvironmentFacade(
         ActiveEnvironments.acquire()
         try {
             val standaloneSession = buildStandaloneAnalysisAPISession(disposable) {
+                ActiveEnvironments.keepApplication()
                 NeverCanceled.install()
                 onApplicationReady()
                 // Required for autocorrect support
@@ -121,14 +125,14 @@ internal class EnvironmentFacade(
                         ?.let { paths ->
                             buildKtLibraryModule {
                                 platform = targetPlatform
-                                addRoots(paths.map(::File), localFileSystem, contents)
+                                addRoots(paths.map(::File), localFileSystem, jars, contents)
                                 libraryName = "friendDependencies"
                             }
                         }
 
                     val dependencies = buildKtLibraryModule {
                         platform = targetPlatform
-                        addRoots(configuration.jvmClasspathRoots, localFileSystem, contents)
+                        addRoots(configuration.jvmClasspathRoots, localFileSystem, jars, contents)
                         libraryName = "regularDependencies"
                     }
 
@@ -175,6 +179,7 @@ internal class EnvironmentFacade(
         heldSession = null
         openProject = null
         Disposer.dispose(disposable)
+        jars?.clearHandlersCache()
         if (released.compareAndSet(false, true)) ActiveEnvironments.release()
     }
 
@@ -191,7 +196,13 @@ private fun MockProject.removeCacheCleaner() {
     picoContainer.unregisterComponent(KaFirCacheCleaner::class.java.name)
 }
 
+/** Counts the open environments and keeps the application they share, whose index of Kotlin's built-ins never changes. */
+@OptIn(CoreEnvironmentDeprecation::class)
 private object ActiveEnvironments {
+    private val application: Disposable = Disposer.newDisposable("detekt application")
+
+    private var kept: KotlinCoreApplicationEnvironment? = null
+
     private var active = 0
 
     init {
@@ -207,6 +218,12 @@ private object ActiveEnvironments {
     }
 
     @Synchronized
+    fun keepApplication() {
+        val current = KotlinCoreApplicationEnvironment.instance
+        if (kept !== current) kept = KotlinCoreApplicationEnvironment.getOrCreateApplicationEnvironment(application)
+    }
+
+    @Synchronized
     fun release() {
         active--
         if (active == 0) clearJarCaches()
@@ -216,11 +233,14 @@ private object ActiveEnvironments {
 private fun KtLibraryModuleBuilder.addRoots(
     roots: List<File>,
     fileSystem: VirtualFileSystem,
+    jars: FastJarFileSystem?,
     contents: SourceContents,
 ) {
     val (directories, archives) = roots.partition(contents::isDirectory)
-    addBinaryRoots(archives.map { it.toPath() })
     addBinaryVirtualFiles(directories.map { contents.classDirectory(it, fileSystem) })
+    val (mapped, others) = archives.partition { jars != null && it.extension == "jar" && it.exists() }
+    addBinaryVirtualFiles(mapped.mapNotNull { jars?.findFileByPath("${it.path}!/") })
+    addBinaryRoots(others.map { it.toPath() })
 }
 
 @OptIn(CoreEnvironmentDeprecation::class)

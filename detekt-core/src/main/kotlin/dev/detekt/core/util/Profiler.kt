@@ -84,8 +84,9 @@ internal class Profiler(private val output: Path?) {
 
     fun dumpHeap() {
         val target = output ?: return
-        val start = System.nanoTime()
         peakBytes = heapPools.sumOf { it.peakUsage?.used ?: 0L }
+        if (System.getProperty(HEAP_PROPERTY) != "true") return
+        val start = System.nanoTime()
         val dump = heapDumpOf(target)
         dump.deleteIfExists()
         ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java).dumpHeap(dump.toString(), true)
@@ -125,6 +126,8 @@ internal class Profiler(private val output: Path?) {
         val disabled = Profiler(null)
     }
 }
+
+internal const val HEAP_PROPERTY = "detekt.profile.heap"
 
 private const val COMPRESSED_REFERENCES_LIMIT = 32L * 1024 * 1024 * 1024
 

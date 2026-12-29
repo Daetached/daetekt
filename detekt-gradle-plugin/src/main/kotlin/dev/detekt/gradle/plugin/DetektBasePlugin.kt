@@ -49,8 +49,13 @@ class DetektBasePlugin : Plugin<Project> {
             )
             validateClasspath.convention(
                 project.providers.gradleProperty(VALIDATE_CLASSPATH_PROPERTY)
-                    .map(::parseValidateClasspath)
+                    .map { parseBoolean(VALIDATE_CLASSPATH_PROPERTY, it) }
                     .orElse(DEFAULT_VALIDATE_CLASSPATH_VALUE)
+            )
+            trustCompilation.convention(
+                project.providers.gradleProperty(TRUST_COMPILATION_PROPERTY)
+                    .map { parseBoolean(TRUST_COMPILATION_PROPERTY, it) }
+                    .orElse(DEFAULT_TRUST_COMPILATION_VALUE)
             )
             allRules.convention(DEFAULT_ALL_RULES_VALUE)
             buildUponDefaultConfig.convention(DEFAULT_BUILD_UPON_DEFAULT_CONFIG_VALUE)
@@ -141,6 +146,7 @@ class DetektBasePlugin : Plugin<Project> {
         internal const val CONFIG_FILE = "detekt.yml"
         internal const val ANALYSIS_SESSIONS_PROPERTY = "detekt.analysisSessions"
         internal const val VALIDATE_CLASSPATH_PROPERTY = "detekt.validateClasspath"
+        internal const val TRUST_COMPILATION_PROPERTY = "detekt.trustCompilation"
         private const val LEGACY_KOTLIN_ANDROID_PLUGIN = "KotlinAndroidPluginWrapper"
 
         private const val DEFAULT_SRC_DIR_JAVA = "src/main/java"
@@ -153,6 +159,7 @@ class DetektBasePlugin : Plugin<Project> {
         private const val DEFAULT_PARALLEL_VALUE = false
         private const val DEFAULT_ANALYSIS_SESSIONS_VALUE = 1
         private const val DEFAULT_VALIDATE_CLASSPATH_VALUE = true
+        private const val DEFAULT_TRUST_COMPILATION_VALUE = true
         private const val DEFAULT_AUTO_CORRECT_VALUE = false
         private const val DEFAULT_DISABLE_RULESETS_VALUE = false
         private const val DEFAULT_ALL_RULES_VALUE = false
@@ -171,9 +178,9 @@ class DetektBasePlugin : Plugin<Project> {
 
 internal const val CONFIGURATION_DETEKT_PLUGINS = "detektPlugins"
 
-internal fun parseValidateClasspath(value: String): Boolean =
+internal fun parseBoolean(property: String, value: String): Boolean =
     requireNotNull(value.trim().lowercase().toBooleanStrictOrNull()) {
-        "${DetektBasePlugin.VALIDATE_CLASSPATH_PROPERTY} must be 'true' or 'false' but was '$value'."
+        "$property must be 'true' or 'false' but was '$value'."
     }
 
 internal fun parseAnalysisSessions(value: String): Int {

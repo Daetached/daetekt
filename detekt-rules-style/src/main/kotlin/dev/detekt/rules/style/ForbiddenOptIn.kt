@@ -15,6 +15,7 @@ import org.jetbrains.kotlin.analysis.api.types.type
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.psi.KtAnnotationEntry
 import org.jetbrains.kotlin.psi.KtClassLiteralExpression
+import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 
 /**
@@ -52,7 +53,9 @@ class ForbiddenOptIn(config: Config) :
     private fun checkOptIn(annotation: KtAnnotationEntry) {
         val usedOptIn = annotation.valueArguments.mapNotNull { arg ->
             val optInClassArgument = arg.getArgumentExpression() as? KtClassLiteralExpression
-            (optInClassArgument?.receiverExpression as? KtNameReferenceExpression)?.getReferencedName()
+            val receiver = optInClassArgument?.receiverExpression
+            val name = (receiver as? KtDotQualifiedExpression)?.selectorExpression ?: receiver
+            (name as? KtNameReferenceExpression)?.getReferencedName()
         }.toSet()
 
         val forbidden = usedOptIn.intersect(markerClasses.keys)

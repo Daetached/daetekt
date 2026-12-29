@@ -22,6 +22,7 @@ import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulCall
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaPropertyAccessorSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaPropertySymbol
 import org.jetbrains.kotlin.analysis.api.symbols.allOverriddenSymbols
@@ -76,6 +77,10 @@ class ForbiddenMethodCall(config: Config) :
         )
     ) { list ->
         list.map { ForbiddenMethod(fromFunctionSignature(it.value), it.reason) }
+    }
+
+    private val methodNames: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
+        methods.mapTo(HashSet()) { it.value.simpleName }
     }
 
     override fun visitCallExpression(expression: KtCallExpression) {
@@ -141,32 +146,30 @@ class ForbiddenMethodCall(config: Config) :
         kaCall: KaSimpleOrMultiCall,
         expression: KtExpression,
     ): Sequence<Pair<KaPropertySymbol?, KaCallableSymbol?>> =
-        sequence {
-            val symbols = when (kaCall) {
-                is KaSimpleCall<*, *> -> {
-                    val expressionSymbol: KaCallableSymbol = kaCall.symbol
-                    sequenceOf(expressionSymbol).plus(expressionSymbol.allOverriddenSymbols).map {
-                        if (
-                            it is KaPropertySymbol &&
-                            it.isGetterOrSetter() &&
-                            expression !is KtOperationReferenceExpression
-                        ) {
-                            it to getPropertyAccessorSymbol(it, expression)
-                        } else {
-                            null to it
-                        }
-                    }
+        if (kaCall is KaSimpleCall<*, *>) {
+            val expressionSymbol: KaCallableSymbol = kaCall.symbol
+            if (!mayBeForbidden(expressionSymbol)) return emptySequence()
+            sequenceOf(expressionSymbol).plus(expressionSymbol.allOverriddenSymbols).map {
+                if (
+                    it is KaPropertySymbol &&
+                    it.isGetterOrSetter() &&
+                    expression !is KtOperationReferenceExpression
+                ) {
+                    it to getPropertyAccessorSymbol(it, expression)
+                } else {
+                    null to it
                 }
-
-                is KaCompoundAccessCall -> sequenceOf(
-                    null to kaCall.compoundOperation.operationCall.symbol
-                )
-
-                else -> null
-            } ?: return@sequence
-
-            yieldAll(symbols)
+            }
+        } else if (kaCall is KaCompoundAccessCall) {
+            sequenceOf(null to kaCall.compoundOperation.operationCall.symbol)
+        } else {
+            emptySequence()
         }
+
+    private fun mayBeForbidden(symbol: KaCallableSymbol): Boolean {
+        val name = symbol.callableId?.callableName?.asString()
+        return name == null || symbol is KaPropertySymbol || symbol is KaConstructorSymbol || name in methodNames
+    }
 
     private fun KaPropertySymbol.isGetterOrSetter(): Boolean = hasSetter || hasGetter
 

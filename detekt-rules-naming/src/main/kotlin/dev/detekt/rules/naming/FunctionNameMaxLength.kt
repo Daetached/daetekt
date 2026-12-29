@@ -22,6 +22,8 @@ class FunctionNameMaxLength(config: Config) :
     private val maximumFunctionNameLength: Int by config(DEFAULT_MAXIMUM_FUNCTION_NAME_LENGTH)
 
     override fun visitNamedFunction(function: KtNamedFunction) {
+        super.visitNamedFunction(function)
+
         if (function.isOverride() || function.isOperator()) {
             return
         }

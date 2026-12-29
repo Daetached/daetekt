@@ -8,6 +8,7 @@ import dev.detekt.api.Rule
 import dev.detekt.api.config
 import dev.detekt.psi.pathGlobToRegex
 import org.jetbrains.kotlin.psi.KtClassOrObject
+import org.jetbrains.kotlin.psi.KtEnumEntry
 
 /**
  * Reports class names which are forbidden per configuration. By default, this rule does not report any classes.
@@ -25,6 +26,9 @@ class ForbiddenClassName(config: Config) : Rule(config, "Forbidden class name as
     }
 
     override fun visitClassOrObject(classOrObject: KtClassOrObject) {
+        super.visitClassOrObject(classOrObject)
+        if (classOrObject is KtEnumEntry) return
+
         val name = classOrObject.name ?: return
         val forbiddenEntries = forbiddenName.filter { name.matches(it) }
 

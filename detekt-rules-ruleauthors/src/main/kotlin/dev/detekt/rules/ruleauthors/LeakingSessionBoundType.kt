@@ -57,12 +57,12 @@ class LeakingSessionBoundType(config: Config = Config.empty) :
     override fun visitLambdaExpression(lambdaExpression: KtLambdaExpression) {
         super.visitLambdaExpression(lambdaExpression)
 
-        val lambdaArgument = lambdaExpression.getParentOfType<KtLambdaArgument>(strict = true) ?: return
+        val lambdaArgument = lambdaExpression.parent as? KtLambdaArgument ?: return
         val callExpression = lambdaArgument.getParentOfType<KtCallExpression>(strict = true) ?: return
 
         analyze(lambdaExpression) {
             val resolvedCall = callExpression.tryResolveCall()?.single?.function ?: return
-            if (resolvedCall.symbol.callableId != analyzeCallableId) return
+            if (resolvedCall.symbol.callableId !in analyzeCallableIds) return
             val returnType = callExpression.expressionType ?: return
 
             if (returnType.usesBannedType()) {
@@ -88,9 +88,9 @@ class LeakingSessionBoundType(config: Config = Config.empty) :
     }
 
     companion object {
-        private val analyzeCallableId = CallableId(
-            FqName("org.jetbrains.kotlin.analysis.api"),
-            Name.identifier("analyze"),
+        private val analyzeCallableIds = setOf(
+            CallableId(FqName("org.jetbrains.kotlin.analysis.api"), Name.identifier("analyze")),
+            CallableId(FqName("org.jetbrains.kotlin.analysis.api.session"), Name.identifier("analyze")),
         )
 
         private val bannedReturnTypes = setOf(

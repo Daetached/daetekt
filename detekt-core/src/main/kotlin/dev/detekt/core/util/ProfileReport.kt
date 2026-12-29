@@ -27,9 +27,7 @@ internal class ProfileReport(
             "${seconds(stages.sumOf { it.gcMillis } * NANOS_PER_MILLI)} s of GC",
         "detekt threads were alive for ${seconds(workerWallNanos)} s in total. ${seconds(workerNanos)} s of it was " +
             "CPU, ${seconds(work.waits.total())} s was waiting. The rest is GC pauses and threads without a free core",
-        "${megabytes(heldBytes)} MB held at the end of the analysis, " +
-            "${megabytes(held.sumOf { it.requiredBytes })} MB of it required, " +
-            "the rest only cached until the JVM needs it. ${megabytes(peakBytes)} MB peak",
+        "${megabytes(peakBytes)} MB peak, ${heldSummary()}",
     )
 
     fun render(): String =
@@ -76,6 +74,15 @@ internal class ProfileReport(
                 seconds(stage.gcMillis * NANOS_PER_MILLI),
                 megabytes(work.allocatedByStage[stage.name] ?: 0L),
             )
+        }
+
+    private fun heldSummary(): String =
+        if (held.isEmpty()) {
+            "run with -D$HEAP_PROPERTY=true to see what holds it"
+        } else {
+            "${megabytes(heldBytes)} MB held at the end of the analysis, " +
+                "${megabytes(held.sumOf { it.requiredBytes })} MB of it required, " +
+                "the rest only cached until the JVM needs it"
         }
 
     private fun heldRows(): List<List<String>> =

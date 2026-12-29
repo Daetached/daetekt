@@ -2,6 +2,7 @@
 
 package dev.detekt.rules.style
 
+import com.intellij.psi.PsiElement
 import dev.detekt.api.ActiveByDefault
 import dev.detekt.api.Alias
 import dev.detekt.api.Config
@@ -15,17 +16,12 @@ import dev.detekt.api.config
 import dev.detekt.psi.isOperator
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.resolution.KaFunctionCall
-import org.jetbrains.kotlin.analysis.api.resolution.function
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulCall
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulSymbol
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulSymbols
-import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
-import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
 import org.jetbrains.kotlin.analysis.api.session.analyze
-import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaFunctionSymbol
-import org.jetbrains.kotlin.analysis.api.symbols.symbol
 import org.jetbrains.kotlin.lexer.KtSingleValueToken
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.name.Name
@@ -79,14 +75,12 @@ private class UnusedFunctionVisitor(private val allowedNames: Regex) : DetektVis
 
     private val functionDeclarations = mutableMapOf<String, MutableList<KtFunction>>()
     private val functionReferences = mutableMapOf<String, MutableList<KtReferenceExpression>>()
-    private val invokeOperatorReferences = mutableMapOf<KaCallableSymbol, MutableList<KtReferenceExpression>>()
+    private val calls = mutableListOf<KtCallExpression>()
     private val propertyDelegates = mutableListOf<KtPropertyDelegate>()
 
     @Suppress("CyclomaticComplexMethod", "LongMethod")
     fun getUnusedReports(): List<Finding> {
-        val propertyDelegateSymbols by lazy(LazyThreadSafetyMode.NONE) {
-            propertyDelegates.flatMap { it.symbols() }
-        }
+        val delegateFunctions by lazy(LazyThreadSafetyMode.NONE) { propertyDelegates.flatMap { it.functions() } }
         return functionDeclarations
             .flatMap { (functionName, functions) ->
                 val isOperator = functions.any { it.isOperator() }
@@ -120,7 +114,7 @@ private class UnusedFunctionVisitor(private val allowedNames: Regex) : DetektVis
                             }
                             directReferences + assignmentReferences + containingReferences
                         } else if (functionNameAsName == OperatorNameConventions.INVOKE) {
-                            getInvokeReferences(functions)
+                            calls
                         } else {
                             emptyList()
                         }
@@ -138,7 +132,7 @@ private class UnusedFunctionVisitor(private val allowedNames: Regex) : DetektVis
                             }
                             .let {
                                 if (functionNameAsName in OperatorNameConventions.DELEGATED_PROPERTY_OPERATORS) {
-                                    it + propertyDelegateSymbols.mapNotNull { symbol -> symbol.psi }
+                                    it + delegateFunctions
                                 } else {
                                     it
                                 }
@@ -155,11 +149,6 @@ private class UnusedFunctionVisitor(private val allowedNames: Regex) : DetektVis
                 }
             }
     }
-
-    private fun getInvokeReferences(functions: MutableList<KtFunction>) =
-        functions.flatMap { function ->
-            analyze(function) { invokeOperatorReferences[function.symbol] }.orEmpty()
-        }
 
     override fun visitNamedFunction(function: KtNamedFunction) {
         if (!isDeclaredInsideAnInterface(function) && function.isPrivate()) {
@@ -178,11 +167,11 @@ private class UnusedFunctionVisitor(private val allowedNames: Regex) : DetektVis
         }
     }
 
-    private fun KtPropertyDelegate.symbols(): List<KaFunctionSymbol> {
+    private fun KtPropertyDelegate.functions(): List<PsiElement> {
         val delegate = (this.parent as? KtProperty)?.delegate ?: return emptyList()
         return analyze(delegate) {
             @OptIn(KaExperimentalApi::class, KtExperimentalApi::class)
-            delegate.resolveSuccessfulSymbols().filterIsInstance<KaFunctionSymbol>()
+            delegate.resolveSuccessfulSymbols().filterIsInstance<KaFunctionSymbol>().mapNotNull { it.psi }
         }
     }
 
@@ -206,14 +195,8 @@ private class UnusedFunctionVisitor(private val allowedNames: Regex) : DetektVis
             is KtArrayAccessExpression -> ARRAY_GET_METHOD_NAME
 
             is KtCallExpression -> {
-                analyze(expression) {
-                    val symbol = (expression as? KtResolvableCall)?.tryResolveCall()?.single?.function?.symbol
-                    val psi = symbol?.psi
-                    if ((psi as? KtNamedFunction)?.isOperator() == true) {
-                        invokeOperatorReferences.getOrPut(symbol) { mutableListOf() }.add(expression)
-                    }
-                    null
-                }
+                calls += expression
+                null
             }
 
             else -> null

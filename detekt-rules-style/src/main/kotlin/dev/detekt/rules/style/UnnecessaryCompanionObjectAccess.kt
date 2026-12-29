@@ -79,10 +79,11 @@ class UnnecessaryCompanionObjectAccess(config: Config) :
     override fun visitReferenceExpression(expression: KtReferenceExpression) {
         super.visitReferenceExpression(expression)
         val companionNameRef = expression as? KtNameReferenceExpression ?: return
-        if (isInImportOrPackage(companionNameRef)) return
-
         val companionQualifier = companionNameRef.parent as? KtDotQualifiedExpression ?: return
         if (companionQualifier.selectorExpression != companionNameRef) return
+        val outer = companionQualifier.parent
+        if (outer !is KtDotQualifiedExpression && outer !is KtCallableReferenceExpression) return
+        if (isInImportOrPackage(companionNameRef)) return
 
         analyzeCompanionNameReference(companionNameRef, companionQualifier)
     }

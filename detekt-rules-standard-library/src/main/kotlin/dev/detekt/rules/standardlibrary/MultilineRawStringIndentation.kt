@@ -13,6 +13,7 @@ import dev.detekt.api.config
 import dev.detekt.psi.absolutePath
 import org.jetbrains.kotlin.diagnostics.PsiDiagnosticUtils
 import org.jetbrains.kotlin.psi.KtElement
+import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtLiteralStringTemplateEntry
 import org.jetbrains.kotlin.psi.KtStringTemplateEntry
 import org.jetbrains.kotlin.psi.KtStringTemplateExpression
@@ -58,6 +59,12 @@ class MultilineRawStringIndentation(config: Config) :
     @Configuration("allows to provide a list of multiline string trimming methods")
     private val trimmingMethods: List<String> by config(listOf("trimIndent", "trimMargin"))
 
+    private var fileLines: Lazy<List<String>> = lazyOf(emptyList())
+
+    override fun preVisit(root: KtFile) {
+        fileLines = lazy(LazyThreadSafetyMode.NONE) { root.text.lines() }
+    }
+
     override fun visitStringTemplateExpression(expression: KtStringTemplateExpression) {
         super.visitStringTemplateExpression(expression)
 
@@ -100,7 +107,7 @@ class MultilineRawStringIndentation(config: Config) :
 
         val indentation = lineNumberRange
             .map { lineNumber ->
-                val line = containingFile.getLine(lineNumber)
+                val line = fileLines.value[lineNumber - 1]
                 LineInformation(lineNumber, line, line.countIndent())
             }
 
@@ -112,6 +119,7 @@ class MultilineRawStringIndentation(config: Config) :
             if (lines.isNotEmpty()) {
                 lines.forEach { (lineNumber, line, currentIndent) ->
                     val location = containingFile.getLocation(
+                        fileLines.value,
                         SourceLocation(lineNumber, if (line.isBlank()) 1 else currentIndent + 1),
                         SourceLocation(lineNumber, line.length + 1)
                     )
@@ -126,6 +134,7 @@ class MultilineRawStringIndentation(config: Config) :
                     nonEmptyLines.none { (_, _, currentIndent) -> currentIndent == desiredIndent }
                 ) {
                     val location = containingFile.getLocation(
+                        fileLines.value,
                         SourceLocation(nonEmptyLines.first().lineNumber, desiredIndent + 1),
                         SourceLocation(nonEmptyLines.last().lineNumber, nonEmptyLines.last().line.length + 1),
                     )
@@ -141,15 +150,17 @@ class MultilineRawStringIndentation(config: Config) :
     }
 
     private fun KtStringTemplateExpression.checkClosing(desiredIndent: Int, lineNumber: Int) {
-        val currentIndent = containingFile.getLine(lineNumber).countIndent()
+        val currentIndent = fileLines.value[lineNumber - 1].countIndent()
         if (currentIndent != desiredIndent) {
             val location = if (currentIndent < desiredIndent) {
                 containingFile.getLocation(
+                    fileLines.value,
                     SourceLocation(lineNumber, currentIndent + 1),
                     SourceLocation(lineNumber, currentIndent + "\"\"\"".length + 1),
                 )
             } else {
                 containingFile.getLocation(
+                    fileLines.value,
                     SourceLocation(lineNumber, desiredIndent + 1),
                     SourceLocation(lineNumber, currentIndent + 1),
                 )
@@ -182,10 +193,7 @@ private fun Char.isTabChar() = this == ' ' || this == '\t'
 
 private fun String.countIndent() = this.takeWhile { it.isTabChar() }.count()
 
-private fun PsiFile.getLine(line: Int): String = text.lineSequence().drop(line - 1).first()
-
-private fun PsiFile.getLocation(start: SourceLocation, end: SourceLocation): Location {
-    val lines = this.text.lines()
+private fun PsiFile.getLocation(lines: List<String>, start: SourceLocation, end: SourceLocation): Location {
     var startOffset = 0
     for (i in 1..<start.line) {
         startOffset += lines[i - 1].length + 1

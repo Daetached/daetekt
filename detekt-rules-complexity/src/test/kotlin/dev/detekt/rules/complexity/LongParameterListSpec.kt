@@ -24,6 +24,16 @@ class LongParameterListSpec(private val env: KotlinEnvironmentContainer) {
         "The current maximum allowed parameters are $defaultMaximumParameters."
 
     @Test
+    fun `reports a local function`() {
+        val code = """
+            fun outer() {
+                fun local(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int) = Unit
+            }
+        """.trimIndent()
+        assertThat(subject.lintWithContext(env, code)).hasSize(1)
+    }
+
+    @Test
     fun `does not report function parameter list that has exactly the allowed amount`() {
         val code = "fun long(a: Int, b: Int) {}"
 

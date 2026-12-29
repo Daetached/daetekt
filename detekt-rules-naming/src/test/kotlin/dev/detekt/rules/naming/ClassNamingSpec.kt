@@ -9,6 +9,17 @@ import org.junit.jupiter.api.Test
 class ClassNamingSpec {
 
     @Test
+    fun `reports a nested class but not an enum entry`() {
+        val code = """
+            class Outer {
+                class nested
+                enum class Kind { first_entry }
+            }
+        """.trimIndent()
+        assertThat(ClassNaming(Config.empty).lint(code)).hasSize(1)
+    }
+
+    @Test
     fun `should detekt no violations for abstract class implementation`() {
         val code = """
             abstract class AbstractClass {

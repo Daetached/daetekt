@@ -57,10 +57,9 @@ class BooleanPropertyNaming(config: Config) :
 
     private fun validateDeclaration(declaration: KtCallableDeclaration) {
         val name = declaration.name ?: return
-        val isBooleanType = declaration.isKotlinBooleanType() || declaration.isJavaBooleanType()
-        val isNonConstantBooleanType = isBooleanType && !declaration.isConstant()
+        if (name.contains(allowedPattern) || declaration.isConstant() || declaration.isOverride()) return
 
-        if (isNonConstantBooleanType && !name.contains(allowedPattern) && !declaration.isOverride()) {
+        if (declaration.isBoolean()) {
             report(reportFinding(declaration, name))
         }
     }
@@ -73,13 +72,12 @@ class BooleanPropertyNaming(config: Config) :
         )
     }
 
-    private fun KtCallableDeclaration.isKotlinBooleanType(): Boolean =
-        analyze(this) {
-            returnType.classId == KaStandardTypeClassIds.BOOLEAN
-        }
+    private fun KtCallableDeclaration.isBoolean(): Boolean = analyze(this) { returnType.classId in booleanTypes }
 
-    private fun KtCallableDeclaration.isJavaBooleanType(): Boolean =
-        analyze(this) {
-            returnType.classId == ClassId(FqName("java.lang"), Name.identifier("Boolean"))
-        }
+    private companion object {
+        val booleanTypes = setOf(
+            KaStandardTypeClassIds.BOOLEAN,
+            ClassId(FqName("java.lang"), Name.identifier("Boolean")),
+        )
+    }
 }

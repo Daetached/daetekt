@@ -12,8 +12,7 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolVisibility
 import org.jetbrains.kotlin.analysis.api.symbols.symbol
 import org.jetbrains.kotlin.analysis.api.types.KaFlexibleType
 import org.jetbrains.kotlin.psi.KtCallableDeclaration
-import org.jetbrains.kotlin.psi.KtElement
-import org.jetbrains.kotlin.psi.KtFunction
+import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtProperty
 import org.jetbrains.kotlin.psi.psiUtil.containingClassOrObject
 
@@ -46,31 +45,28 @@ class HasPlatformType(config: Config) :
     ),
     RequiresAnalysisApi {
 
-    override fun visitKtElement(element: KtElement) {
-        super.visitKtElement(element)
-
-        if (element is KtCallableDeclaration && element.hasImplicitPlatformType()) {
-            report(
-                Finding(
-                    Entity.from(element),
-                    "$element has implicit platform type. Type must be declared explicitly."
-                )
-            )
-        }
+    override fun visitNamedFunction(function: KtNamedFunction) {
+        super.visitNamedFunction(function)
+        if (!function.isLocal && !function.hasDeclaredReturnType()) checkType(function)
     }
 
-    private fun KtCallableDeclaration.hasImplicitPlatformType(): Boolean {
-        fun isPlatFormType(): Boolean {
-            if (containingClassOrObject?.isLocal == true) return false
-            return analyze(this) {
-                symbol.visibility == KaSymbolVisibility.PUBLIC && returnType is KaFlexibleType
-            }
-        }
+    override fun visitProperty(property: KtProperty) {
+        super.visitProperty(property)
+        if (!property.isLocal && property.typeReference == null) checkType(property)
+    }
 
-        return when (this) {
-            is KtFunction -> !isLocal && !hasDeclaredReturnType() && isPlatFormType()
-            is KtProperty -> !isLocal && typeReference == null && isPlatFormType()
-            else -> false
+    private fun checkType(declaration: KtCallableDeclaration) {
+        if (declaration.containingClassOrObject?.isLocal == true) return
+        val isPublicPlatformType = analyze(declaration) {
+            declaration.symbol.visibility == KaSymbolVisibility.PUBLIC && declaration.returnType is KaFlexibleType
+        }
+        if (isPublicPlatformType) {
+            report(
+                Finding(
+                    Entity.from(declaration),
+                    "$declaration has implicit platform type. Type must be declared explicitly."
+                )
+            )
         }
     }
 }

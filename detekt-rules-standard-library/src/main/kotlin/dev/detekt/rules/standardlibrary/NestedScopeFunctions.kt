@@ -67,6 +67,10 @@ class NestedScopeFunctions(config: Config) :
         it.toSet().map(FunctionMatcher::fromFunctionSignature)
     }
 
+    private val functionNames: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
+        functions.mapTo(HashSet()) { it.simpleName }
+    }
+
     override fun visitNamedFunction(function: KtNamedFunction) {
         function.accept(FunctionDepthVisitor())
     }
@@ -123,12 +127,9 @@ class NestedScopeFunctions(config: Config) :
 
         context(_: KaSession)
         private fun KtCallExpression.callableSymbols() =
-            tryResolveCall()?.single?.function?.let {
-                sequence {
-                    yield(it.symbol)
-                    yieldAll((it.symbol as KaCallableSymbol).allOverriddenSymbols)
-                }
-            }
+            tryResolveCall()?.single?.function
+                ?.takeIf { it.symbol.callableId?.callableName?.asString() in functionNames }
+                ?.let { sequenceOf(it.symbol) + (it.symbol as KaCallableSymbol).allOverriddenSymbols }
 
         private fun KaCallableSymbol.matchesScopeFunction(): Boolean = functions.any { it.match(this) }
     }

@@ -15,6 +15,7 @@ import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtUnaryExpression
 import org.jetbrains.kotlin.psi.psiUtil.endOffset
+import org.jetbrains.kotlin.psi.psiUtil.siblings
 import org.jetbrains.kotlin.psi.psiUtil.startOffset
 
 /**
@@ -85,10 +86,9 @@ class CascadingCallWrapping(config: Config) :
             else -> return false
         }
 
-        val receiverEnd = lhs.startOffsetInParent + lhs.textLength
-        val selectorStart = rhs.startOffsetInParent
-
-        return (receiverEnd..<selectorStart).any { text[it] == '\n' }
+        return lhs.siblings(withItself = false)
+            .takeWhile { it != rhs }
+            .any { it.textContains('\n') }
     }
 
     private fun KtExpression.receiverContainsNewline(): Boolean {

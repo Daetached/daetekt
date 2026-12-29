@@ -44,6 +44,8 @@ class UseCheckOrError(config: Config) :
     RequiresAnalysisApi {
 
     override fun visitThrowExpression(expression: KtThrowExpression) {
+        super.visitThrowExpression(expression)
+
         if (expression.isOnlyExpressionInLambda()) return
 
         if (expression.isIllegalStateException() &&

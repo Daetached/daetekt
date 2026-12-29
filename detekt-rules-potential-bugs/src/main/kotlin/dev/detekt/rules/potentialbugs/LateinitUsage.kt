@@ -7,7 +7,6 @@ import dev.detekt.api.Finding
 import dev.detekt.api.Rule
 import dev.detekt.api.config
 import dev.detekt.psi.isLateinit
-import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtProperty
 import org.jetbrains.kotlin.psi.psiUtil.containingClass
 
@@ -34,22 +33,11 @@ class LateinitUsage(config: Config) :
     @Configuration("Allows you to disable the rule for a list of classes")
     private val ignoreOnClassesPattern: Regex by config("", String::toRegex)
 
-    private val properties = mutableListOf<KtProperty>()
-
     override fun visitProperty(property: KtProperty) {
-        if (property.isLateinit()) {
-            properties.add(property)
+        super.visitProperty(property)
+
+        if (property.isLateinit() && property.containingClass()?.name?.matches(ignoreOnClassesPattern) != true) {
+            report(Finding(Entity.from(property), "Usages of lateinit should be avoided."))
         }
-    }
-
-    override fun visit(root: KtFile) {
-        properties.clear()
-
-        super.visit(root)
-
-        properties.filterNot { it.containingClass()?.name?.matches(ignoreOnClassesPattern) == true }
-            .forEach {
-                report(Finding(Entity.from(it), "Usages of lateinit should be avoided."))
-            }
     }
 }

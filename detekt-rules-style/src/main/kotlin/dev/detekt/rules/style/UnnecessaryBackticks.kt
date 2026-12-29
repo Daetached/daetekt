@@ -34,11 +34,11 @@ class UnnecessaryBackticks(config: Config) : Rule(config, "Backticks are unneces
     }
 
     private fun PsiElement.hasUnnecessaryBackticks(): Boolean {
-        val unquoted = text.drop(1).dropLast(1)
+        val quoted = text
+        if (!quoted.startsWith("`") || !quoted.endsWith("`")) return false
+        val unquoted = quoted.drop(1).dropLast(1)
 
         return when {
-            (!text.startsWith("`") || !text.endsWith("`")) -> false
-
             (!unquoted.isIdentifier() || unquoted.isKeyword()) -> false
 
             else -> canPlaceAfterSimpleNameEntry(
