@@ -101,10 +101,11 @@ class NoNameShadowing(config: Config) :
         val declarationName = declarationNameIdentifier.text
         if (declarationName == "_") return
 
+        val accessibleClasses = declaration.accessibleClasses
         val matched = parentToSkipSearchFrom.parents(false)
             .filterIsInstance<KtElement>()
             .any { parent ->
-                parent.isParentElementAccessible(declaration.accessibleClasses) && when (parent) {
+                parent.isParentElementAccessible(accessibleClasses) && when (parent) {
                     is KtClass -> {
                         parent.primaryConstructor
                             ?.valueParameters

@@ -20,6 +20,8 @@ class DocumentationOverPrivateProperty(config: Config) :
     Rule(config, "Private properties should be named in a self-explanatory manner without the need for a  comment.") {
 
     override fun visitProperty(property: KtProperty) {
+        super.visitProperty(property)
+
         if (property.hasKDocInPrivateMember()) {
             report(Finding(Entity.atName(property), description))
         }

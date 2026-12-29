@@ -8,6 +8,7 @@ import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
 import dev.detekt.psi.isAbstract
+import dev.detekt.psi.isCalling
 import dev.detekt.psi.isNonNullCheck
 import dev.detekt.psi.isNullCheck
 import dev.detekt.psi.isNullable
@@ -21,14 +22,14 @@ import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
 import org.jetbrains.kotlin.analysis.api.resolution.singleVariableAccessCall
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.session.analyze
-import org.jetbrains.kotlin.analysis.api.symbols.KaVariableSymbol
-import org.jetbrains.kotlin.analysis.api.symbols.pointers.restoreSymbol
-import org.jetbrains.kotlin.analysis.api.symbols.symbol
 import org.jetbrains.kotlin.analysis.api.types.KaTypeParameterType
 import org.jetbrains.kotlin.analysis.api.types.isMarkedNullable
 import org.jetbrains.kotlin.analysis.api.types.isNullable
 import org.jetbrains.kotlin.analysis.api.types.type
 import org.jetbrains.kotlin.lexer.KtTokens
+import org.jetbrains.kotlin.name.CallableId
+import org.jetbrains.kotlin.name.Name
+import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.psi.KtBinaryExpression
 import org.jetbrains.kotlin.psi.KtBlockExpression
 import org.jetbrains.kotlin.psi.KtCallExpression
@@ -152,27 +153,15 @@ class CanBeNonNullable(config: Config) :
 
     @Suppress("TooManyFunctions")
     private inner class ParameterCheckVisitor : DetektVisitor() {
-        private val nullableParams = mutableMapOf<KaVariableSymbol, NullableParam>()
+        private val nullableParams = mutableMapOf<KtParameter, NullableParam>()
 
         override fun visitNamedFunction(function: KtNamedFunction) {
             if (function.isOverride()) {
                 return
             }
 
-            val candidateDescriptors = mutableSetOf<KaVariableSymbol>()
-            function.valueParameters.asSequence()
-                .filter {
-                    it.typeReference?.typeElement is KtNullableType
-                }
-                .mapNotNull { parameter ->
-                    analyze(parameter) {
-                        parameter.symbol
-                    } to parameter
-                }
-                .forEach { (descriptor, param) ->
-                    candidateDescriptors.add(descriptor)
-                    nullableParams[descriptor] = NullableParam(param)
-                }
+            val candidates = function.valueParameters.filter { it.typeReference?.typeElement is KtNullableType }
+            candidates.forEach { nullableParams[it] = NullableParam(it) }
 
             val validSingleChildExpression = if (function.initializer == null) {
                 val children = function.bodyBlockExpression
@@ -193,7 +182,7 @@ class CanBeNonNullable(config: Config) :
             // could be made non-nullable.
             super.visitNamedFunction(function)
 
-            candidateDescriptors.asSequence()
+            candidates.asSequence()
                 .mapNotNull(nullableParams::remove)
                 // The heuristic for whether a nullable param can be made non-nullable is:
                 // * It has been forced into a non-null type, either by `!!` or by
@@ -216,55 +205,30 @@ class CanBeNonNullable(config: Config) :
         }
 
         override fun visitCallExpression(expression: KtCallExpression) {
-            val calleeName = expression.calleeExpression?.let {
-                analyze(it) {
-                    it.resolveToCall()
-                        ?.singleFunctionCallOrNull()
-                        ?.symbol
-                        ?.callableId
-                        ?.callableName
-                        ?.asString()
-                }
-            }
+            val params = expression.valueArguments.mapNotNull { it.getArgumentExpression()?.nullableParam() }
             // Check for whether a call to `checkNonNull()` or `requireNonNull()` has
             // been made.
-            if (calleeName == REQUIRE_NOT_NULL_NAME || calleeName == CHECK_NOT_NULL_NAME) {
-                expression.valueArguments.forEach { valueArgument ->
-                    valueArgument.getArgumentExpression()?.let { argumentExpression ->
-                        updateNullableParam(argumentExpression) { it.isNonNullForced = true }
-                    }
-                }
+            if (params.isNotEmpty() && expression.isCalling(notNullAssertions)) {
+                params.forEach { it.isNonNullForced = true }
             }
             super.visitCallExpression(expression)
         }
 
         override fun visitPostfixExpression(expression: KtPostfixExpression) {
             if (expression.operationToken == KtTokens.EXCLEXCL) {
-                expression.baseExpression?.let { baseExpression ->
-                    updateNullableParam(baseExpression) { it.isNonNullForced = true }
-                }
+                expression.baseExpression?.nullableParam()?.isNonNullForced = true
             }
             super.visitPostfixExpression(expression)
         }
 
         override fun visitWhenExpression(expression: KtWhenExpression) {
-            val nullCheckedDescriptor = expression.subjectExpression
+            val subjectParams = expression.subjectExpression
                 ?.collectDescendantsOfType<KtNameReferenceExpression>()
                 .orEmpty()
-                .mapNotNull {
-                    analyze(it) {
-                        it.resolveToCall()?.singleVariableAccessCall()?.symbol?.createPointer()
-                    }
-                }
-                .filter { kaVariableSymbolPointer ->
-                    analyze(expression) {
-                        kaVariableSymbolPointer.restoreSymbol()?.returnType?.isMarkedNullable != false
-                    }
-                }
-                .mapNotNull { callDescriptor -> analyze(expression) { callDescriptor.restoreSymbol() } }
+                .mapNotNull { it.nullableParam() }
             val whenConditions = expression.entries.flatMap { it.conditions.asList() }
-            if (nullCheckedDescriptor.isNotEmpty()) {
-                whenConditions.evaluateSubjectWhenExpression(expression, nullCheckedDescriptor)
+            if (subjectParams.isNotEmpty()) {
+                whenConditions.evaluateSubjectWhenExpression(expression, subjectParams)
             } else {
                 whenConditions.forEach { whenCondition ->
                     if (whenCondition is KtWhenConditionWithExpression) {
@@ -289,43 +253,24 @@ class CanBeNonNullable(config: Config) :
             if (thenExpression.returnedExpression != null) return
 
             if (condition is KtBinaryExpression && condition.isNullCheck()) {
-                getDescriptor(condition.left, condition.right)
-                    ?.let { nullableParams[it] }
-                    ?.let { it.isNullCheckReturnsUnit = true }
+                checkedParam(condition.left, condition.right)?.isNullCheckReturnsUnit = true
             }
         }
 
         override fun visitSafeQualifiedExpression(expression: KtSafeQualifiedExpression) {
-            updateNullableParam(expression.receiverExpression) { it.isNonNullChecked = true }
+            expression.receiverExpression.nullableParam()?.isNonNullChecked = true
             super.visitSafeQualifiedExpression(expression)
         }
 
         override fun visitDotQualifiedExpression(expression: KtDotQualifiedExpression) {
-            val isExtensionForNullable = analyze(expression) {
-                expression.resolveToCall()
-                    ?.singleFunctionCallOrNull()
-                    ?.symbol
-                    ?.receiverParameter
-                    ?.returnType
-                    ?.isMarkedNullable != false
-            }
-            if (isExtensionForNullable) {
-                expression.receiverExpression
-                    .getRootExpression()
-                    ?.let { rootExpression ->
-                        updateNullableParam(rootExpression) { it.isNullChecked = true }
-                    }
-            }
+            val param = expression.receiverExpression.getRootExpression()?.nullableParam()
+            if (param != null && expression.isExtensionForNullable()) param.isNullChecked = true
             super.visitDotQualifiedExpression(expression)
         }
 
         override fun visitBinaryExpression(expression: KtBinaryExpression) {
             if (expression.operationToken == KtTokens.ELVIS) {
-                expression.left
-                    .getRootExpression()
-                    ?.let { rootExpression ->
-                        updateNullableParam(rootExpression) { it.isNullChecked = true }
-                    }
+                expression.left.getRootExpression()?.nullableParam()?.isNullChecked = true
             }
             super.visitBinaryExpression(expression)
         }
@@ -349,7 +294,7 @@ class CanBeNonNullable(config: Config) :
                 else -> ELIGIBLE_SINGLE_EXPRESSION
             }
 
-        private fun KtElement?.getNonNullChecks(parentOperatorToken: IElementType?): List<KaVariableSymbol>? =
+        private fun KtElement?.getNonNullChecks(parentOperatorToken: IElementType?): List<NullableParam>? =
             when (this) {
                 is KtBinaryExpression -> evaluateBinaryExpression(parentOperatorToken)
                 is KtIsExpression -> evaluateIsExpression()
@@ -366,9 +311,7 @@ class CanBeNonNullable(config: Config) :
                 } else {
                     { nullableParam -> nullableParam.isNonNullChecked = true }
                 }
-                nonNullChecks.forEach {
-                    nullableParams[it]?.let(nullableParamCallback)
-                }
+                nonNullChecks.forEach(nullableParamCallback)
             }
         }
 
@@ -376,17 +319,15 @@ class CanBeNonNullable(config: Config) :
         // any function params have been checked for being a non-nullable type.
         private fun KtBinaryExpression.evaluateBinaryExpression(
             parentOperatorToken: IElementType?,
-        ): List<KaVariableSymbol> {
+        ): List<NullableParam> {
             val leftExpression = left?.let { KtPsiUtil.safeDeparenthesize(it) }
             val rightExpression = right?.let { KtPsiUtil.safeDeparenthesize(it) }
-            val nonNullChecks = mutableListOf<KaVariableSymbol>()
+            val nonNullChecks = mutableListOf<NullableParam>()
 
             if (isNullCheck()) {
-                getDescriptor(leftExpression, rightExpression)
-                    ?.let { nullableParams[it] }
-                    ?.let { it.isNullChecked = true }
+                checkedParam(leftExpression, rightExpression)?.isNullChecked = true
             } else if (isNonNullCheck() && parentOperatorToken != KtTokens.OROR) {
-                getDescriptor(leftExpression, rightExpression)?.let(nonNullChecks::add)
+                checkedParam(leftExpression, rightExpression)?.let(nonNullChecks::add)
             }
 
             leftExpression.getNonNullChecks(operationToken)?.let(nonNullChecks::addAll)
@@ -394,34 +335,23 @@ class CanBeNonNullable(config: Config) :
             return nonNullChecks
         }
 
-        private fun getDescriptor(leftExpression: KtElement?, rightExpression: KtElement?): KaVariableSymbol? =
-            when {
-                leftExpression is KtNameReferenceExpression -> leftExpression
-                rightExpression is KtNameReferenceExpression -> rightExpression
-                else -> null
-            }?.let {
-                analyze(it) {
-                    it.resolveToCall()?.singleVariableAccessCall()?.symbol
-                }
-            }
+        private fun checkedParam(leftExpression: KtElement?, rightExpression: KtElement?): NullableParam? =
+            (leftExpression as? KtNameReferenceExpression ?: rightExpression as? KtNameReferenceExpression)
+                ?.nullableParam()
 
-        private fun KtIsExpression.evaluateIsExpression(): List<KaVariableSymbol> {
-            val descriptor = analyze(this.leftHandSide) {
-                this@evaluateIsExpression.leftHandSide.resolveToCall()
-                    ?.singleVariableAccessCall()
-                    ?.symbol
-            } ?: return emptyList()
+        private fun KtIsExpression.evaluateIsExpression(): List<NullableParam> {
+            val param = leftHandSide.nullableParam() ?: return emptyList()
             return if (isNullableCheck(typeReference, isNegated)) {
-                nullableParams[descriptor]?.let { it.isNullChecked = true }
+                param.isNullChecked = true
                 emptyList()
             } else {
-                listOf(descriptor)
+                listOf(param)
             }
         }
 
         private fun List<KtWhenCondition>.evaluateSubjectWhenExpression(
             expression: KtWhenExpression,
-            subjectDescriptors: List<KaVariableSymbol>,
+            subjectParams: List<NullableParam>,
         ) {
             var isNonNullChecked = false
             var isNullChecked = false
@@ -449,11 +379,9 @@ class CanBeNonNullable(config: Config) :
                     isNullChecked = true
                 }
             }
-            subjectDescriptors.forEach { callableDescriptor ->
-                nullableParams[callableDescriptor]?.let {
-                    if (isNullChecked) it.isNullChecked = true
-                    if (isNonNullChecked) it.isNonNullChecked = true
-                }
+            subjectParams.forEach {
+                if (isNullChecked) it.isNullChecked = true
+                if (isNonNullChecked) it.isNonNullChecked = true
             }
         }
 
@@ -468,12 +396,24 @@ class CanBeNonNullable(config: Config) :
         private fun KtExpression?.isValidElseExpression(): Boolean =
             this != null && this !is KtIfExpression && this !is KtWhenExpression
 
-        private fun updateNullableParam(expression: KtExpression, updateCallback: (NullableParam) -> Unit) {
-            analyze(expression) {
-                expression.resolveToCall()?.singleVariableAccessCall()?.let {
-                    nullableParams[it.symbol]
-                }?.let(updateCallback)
+        private fun KtDotQualifiedExpression.isExtensionForNullable(): Boolean =
+            analyze(this) {
+                resolveToCall()
+                    ?.singleFunctionCallOrNull()
+                    ?.symbol
+                    ?.receiverParameter
+                    ?.returnType
+                    ?.isMarkedNullable != false
             }
+
+        private fun KtExpression.nullableParam(): NullableParam? {
+            val reference = this as? KtNameReferenceExpression ?: return null
+            val name = reference.getReferencedName()
+            if (nullableParams.keys.none { it.name == name }) return null
+            val declaration = analyze(reference) {
+                reference.resolveToCall()?.singleVariableAccessCall()?.symbol?.psi
+            }
+            return (declaration as? KtParameter)?.let(nullableParams::get)
         }
     }
 
@@ -520,6 +460,7 @@ class CanBeNonNullable(config: Config) :
         override fun visitBinaryExpression(expression: KtBinaryExpression) {
             if (expression.operationToken == KtTokens.EQ) {
                 val assignedProperty = expression.left
+                    ?.takeIf(::mayAssignCandidate)
                     ?.let {
                         analyze(it) {
                             it.resolveToCall()
@@ -538,6 +479,12 @@ class CanBeNonNullable(config: Config) :
                 }
             }
             super.visitBinaryExpression(expression)
+        }
+
+        private fun mayAssignCandidate(target: KtExpression): Boolean {
+            val reference = (target as? KtQualifiedExpression)?.selectorExpression ?: target
+            val name = (reference as? KtNameReferenceExpression)?.getReferencedName()
+            return candidateProps.any { it.name == name }
         }
 
         private fun KtProperty.isExcludedMember(): Boolean =
@@ -614,8 +561,9 @@ class CanBeNonNullable(config: Config) :
     }
 
     private companion object {
-        private const val REQUIRE_NOT_NULL_NAME = "requireNotNull"
-        private const val CHECK_NOT_NULL_NAME = "checkNotNull"
+        private val notNullAssertions = listOf("requireNotNull", "checkNotNull").map {
+            CallableId(StandardClassIds.BASE_KOTLIN_PACKAGE, Name.identifier(it))
+        }
 
         private const val INELIGIBLE_SINGLE_EXPRESSION = false
         private const val ELIGIBLE_SINGLE_EXPRESSION = true

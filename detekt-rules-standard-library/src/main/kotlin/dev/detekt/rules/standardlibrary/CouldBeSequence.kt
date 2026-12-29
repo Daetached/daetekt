@@ -55,12 +55,13 @@ class CouldBeSequence(config: Config) :
     @Configuration("The maximum number of allowed chained collection operations.")
     private val allowedOperations: Int by config(defaultValue = 2)
 
-    private val visitedCallExpressions = mutableListOf<KtExpression>()
+    private val visitedCallExpressions = mutableSetOf<KtExpression>()
 
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
 
-        if (visitedCallExpressions.contains(expression)) return
+        if (expression in visitedCallExpressions) return
+        if (allowedOperations > 0 && expression.nextChainedCall() == null) return
 
         if (expression.isSequenceToListCall()) {
             checkCollectionCallsAfterSequenceToList(expression)
@@ -114,10 +115,8 @@ class CouldBeSequence(config: Config) :
             if (it in listOfAllowedFunFromCollections) return false
         }
         return analyze(this) {
-            val callableId = resolveToCall()
-                ?.singleCallOrNull<KaCallableMemberCall<*, *>>()
-                ?.symbol
-                ?.callableId
+            val call = resolveToCall()?.singleCallOrNull<KaCallableMemberCall<*, *>>()
+            val callableId = call?.symbol?.callableId
             callableId?.packageName == StandardClassIds.BASE_COLLECTIONS_PACKAGE &&
                 findTopLevelCallables(StandardClassIds.BASE_SEQUENCES_PACKAGE, callableId.callableName)
                     .any { it.returnType.symbol?.classId?.asFqNameString() == SEQUENCE_CLASS_STR }

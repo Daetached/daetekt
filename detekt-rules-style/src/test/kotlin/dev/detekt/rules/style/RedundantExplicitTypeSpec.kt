@@ -12,6 +12,17 @@ class RedundantExplicitTypeSpec(val env: KotlinEnvironmentContainer) {
     val subject = RedundantExplicitType(Config.empty)
 
     @Test
+    fun `reports a property in the initializer of another property`() {
+        val code = """
+            val action = {
+                val x: String = "s"
+                println(x)
+            }
+        """.trimIndent()
+        assertThat(subject.lintWithContext(env, code)).hasSize(1)
+    }
+
+    @Test
     fun `reports explicit type for boolean`() {
         val code = """
             fun function() {

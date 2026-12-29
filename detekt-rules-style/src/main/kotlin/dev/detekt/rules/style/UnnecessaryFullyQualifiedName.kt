@@ -178,6 +178,7 @@ class UnnecessaryFullyQualifiedName(config: Config) :
     override fun visitDotQualifiedExpression(expression: KtDotQualifiedExpression) {
         super.visitDotQualifiedExpression(expression)
 
+        if (leftmostReference(expression.receiverExpression) == null) return
         if (isInImportOrPackage(expression)) return
         if (isInStringLiteral(expression)) return
 
@@ -187,7 +188,6 @@ class UnnecessaryFullyQualifiedName(config: Config) :
             return
         }
 
-        if (!expression.text.contains(".")) return
         val receiverText = expression.receiverExpression.text
         val selectorText = expression.getPossiblyQualifiedCallExpression()?.calleeExpression?.text
             ?: expression.selectorExpression?.text

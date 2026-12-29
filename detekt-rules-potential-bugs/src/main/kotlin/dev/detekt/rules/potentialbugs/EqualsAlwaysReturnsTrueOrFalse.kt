@@ -44,6 +44,8 @@ class EqualsAlwaysReturnsTrueOrFalse(config: Config) :
     ) {
 
     override fun visitNamedFunction(function: KtNamedFunction) {
+        super.visitNamedFunction(function)
+
         if (function.isEqualsFunction() && function.returnsBooleanConstant()) {
             report(
                 Finding(

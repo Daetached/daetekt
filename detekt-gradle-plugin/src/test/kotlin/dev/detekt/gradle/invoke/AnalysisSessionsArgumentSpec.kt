@@ -1,7 +1,7 @@
 package dev.detekt.gradle.invoke
 
 import dev.detekt.gradle.plugin.parseAnalysisSessions
-import dev.detekt.gradle.plugin.parseValidateClasspath
+import dev.detekt.gradle.plugin.parseBoolean
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import org.junit.jupiter.api.Test
@@ -31,10 +31,10 @@ class AnalysisSessionsArgumentSpec {
     }
 
     @Test
-    fun `the classpath validation property accepts true and false only`() {
-        assertThat(parseValidateClasspath(" false ")).isFalse()
-        assertThat(parseValidateClasspath("TRUE")).isTrue()
-        assertThatIllegalArgumentException().isThrownBy { parseValidateClasspath("off") }
+    fun `a boolean Gradle property accepts true and false only`() {
+        assertThat(parseBoolean("detekt.property", " false ")).isFalse()
+        assertThat(parseBoolean("detekt.property", "TRUE")).isTrue()
+        assertThatIllegalArgumentException().isThrownBy { parseBoolean("detekt.property", "off") }
     }
 
     @Test

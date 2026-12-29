@@ -62,6 +62,8 @@ class LongParameterList(config: Config) :
     }
 
     override fun visitNamedFunction(function: KtNamedFunction) {
+        super.visitNamedFunction(function)
+
         checkLongParameterList(function, allowedFunctionParameters, "function ${function.nameAsSafeName}")
     }
 

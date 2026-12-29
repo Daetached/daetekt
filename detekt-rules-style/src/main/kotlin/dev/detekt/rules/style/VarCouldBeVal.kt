@@ -1,5 +1,6 @@
 package dev.detekt.rules.style
 
+import com.intellij.psi.PsiElement
 import dev.detekt.api.ActiveByDefault
 import dev.detekt.api.Alias
 import dev.detekt.api.Config
@@ -21,7 +22,6 @@ import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulSymbol
 import org.jetbrains.kotlin.analysis.api.resolution.singleVariableAccessCall
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.session.analyze
-import org.jetbrains.kotlin.analysis.api.symbols.KaSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.symbol
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtBinaryExpression
@@ -98,7 +98,7 @@ class VarCouldBeVal(config: Config) :
 
         private val declarationCandidates = mutableSetOf<KtNamedDeclaration>()
         private val assignments = mutableMapOf<String, MutableSet<KtExpression>>()
-        private val escapeCandidates = mutableMapOf<KaSymbol, List<KtProperty>>()
+        private val escapeCandidates = mutableMapOf<PsiElement, List<KtProperty>>()
 
         context(_: KaSession)
         fun getNonReAssignedDeclarations(): List<KtNamedDeclaration> =
@@ -127,9 +127,7 @@ class VarCouldBeVal(config: Config) :
             // The super() call should be first in the function so that any properties
             // declared in potential object literals can be evaluated.
             super.visitNamedFunction(function)
-            analyze(function) {
-                function.initializer?.let { evaluateReturnExpression(it) }
-            }
+            function.initializer?.let { evaluateReturnExpression(it) }
         }
 
         override fun visitProperty(property: KtProperty) {
@@ -139,12 +137,7 @@ class VarCouldBeVal(config: Config) :
             }
 
             // Check for whether the initializer contains an object literal.
-            val initializer = property.initializer
-            if (initializer != null) {
-                analyze(property) {
-                    evaluateAssignmentExpression(property.symbol, initializer)
-                }
-            }
+            property.initializer?.let { evaluateAssignmentExpression(it) { property } }
         }
 
         override fun visitUnaryExpression(expression: KtUnaryExpression) {
@@ -160,48 +153,44 @@ class VarCouldBeVal(config: Config) :
                 expression.left?.let(::visitAssignment)
 
                 // Check for whether the assignment contains an object literal.
-                val expressionRight = expression.right
-                if (expressionRight != null) {
-                    analyze(expression) {
-                        @OptIn(KaExperimentalApi::class)
-                        val symbol = (expression.left as? KtNameReferenceExpression)?.resolveSuccessfulSymbol()
-                        if (symbol != null) {
-                            evaluateAssignmentExpression(symbol, expressionRight)
-                        }
-                    }
-                }
+                val assigned = expression.left as? KtNameReferenceExpression ?: return
+                expression.right?.let { evaluateAssignmentExpression(it) { assigned.resolveToDeclaration() } }
             }
         }
 
         override fun visitReturnExpression(expression: KtReturnExpression) {
             super.visitReturnExpression(expression)
-            analyze(expression) {
-                expression.returnedExpression?.let { evaluateReturnExpression(it) }
-            }
+            expression.returnedExpression?.let { evaluateReturnExpression(it) }
         }
 
-        private fun evaluateAssignmentExpression(symbol: KaSymbol, rightExpression: KtExpression) {
+        private fun KtNameReferenceExpression.resolveToDeclaration(): PsiElement? =
+            analyze(this) {
+                @OptIn(KaExperimentalApi::class)
+                resolveSuccessfulSymbol()?.psi
+            }
+
+        private fun evaluateAssignmentExpression(rightExpression: KtExpression, assigned: () -> PsiElement?) {
             when (rightExpression) {
                 is KtObjectLiteralExpression -> {
-                    escapeCandidates[symbol] = rightExpression.collectDescendantsOfType {
+                    val declaration = assigned() ?: return
+                    escapeCandidates[declaration] = rightExpression.collectDescendantsOfType {
                         it.isEscapeCandidate()
                     }
                 }
 
                 is KtIfExpression -> {
-                    rightExpression.then?.let { evaluateAssignmentExpression(symbol, it) }
-                    rightExpression.`else`?.let { evaluateAssignmentExpression(symbol, it) }
+                    rightExpression.then?.let { evaluateAssignmentExpression(it, assigned) }
+                    rightExpression.`else`?.let { evaluateAssignmentExpression(it, assigned) }
                 }
 
                 is KtBlockExpression -> {
                     rightExpression.lastBlockStatementOrThis()
                         .takeIf { it != rightExpression }
-                        ?.let { evaluateAssignmentExpression(symbol, it) }
+                        ?.let { evaluateAssignmentExpression(it, assigned) }
                 }
             }
         }
 
-        context(_: KaSession)
         private fun evaluateReturnExpression(returnedExpression: KtExpression) {
             when (returnedExpression) {
                 is KtObjectLiteralExpression -> {
@@ -211,10 +200,8 @@ class VarCouldBeVal(config: Config) :
                 }
 
                 is KtNameReferenceExpression -> {
-                    @OptIn(KaExperimentalApi::class)
-                    returnedExpression.resolveSuccessfulSymbol()?.let {
-                        escapeCandidates[it]?.forEach(declarationCandidates::remove)
-                    }
+                    if (escapeCandidates.isEmpty()) return
+                    escapeCandidates[returnedExpression.resolveToDeclaration()]?.forEach(declarationCandidates::remove)
                 }
 
                 is KtIfExpression -> {

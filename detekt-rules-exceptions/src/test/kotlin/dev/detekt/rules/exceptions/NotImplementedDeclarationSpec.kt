@@ -9,6 +9,16 @@ class NotImplementedDeclarationSpec {
     val subject = NotImplementedDeclaration(Config.empty)
 
     @Test
+    fun `reports TODO inside another call`() {
+        val code = """
+            fun f() {
+                run { TODO() }
+            }
+        """.trimIndent()
+        assertThat(subject.lint(code)).hasSize(1)
+    }
+
+    @Test
     fun `reports NotImplementedErrors`() {
         val code = """
             fun f() {

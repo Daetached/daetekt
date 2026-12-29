@@ -11,14 +11,17 @@ import dev.detekt.api.TextLocation
 import dev.detekt.api.ValueWithReason
 import dev.detekt.api.config
 import dev.detekt.api.valuesWithReason
-import org.jetbrains.kotlin.analysis.api.expressions.expressionType
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
+import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulCall
+import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.session.analyze
-import org.jetbrains.kotlin.analysis.api.types.KaType
+import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
 import org.jetbrains.kotlin.analysis.api.types.symbol
 import org.jetbrains.kotlin.analysis.api.types.type
+import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.psi.KtAnnotationEntry
+import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtElement
-import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.psiUtil.endOffset
 
 /**
@@ -63,20 +66,22 @@ class ForbiddenAnnotation(config: Config) :
         super.visitAnnotationEntry(annotation)
 
         analyze(annotation) {
-            check(annotation, annotation.typeReference?.type)
+            check(annotation, annotation.typeReference?.type?.symbol?.classId)
         }
     }
 
-    override fun visitExpression(expression: KtExpression) {
-        super.visitExpression(expression)
+    @OptIn(KaExperimentalApi::class)
+    override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
 
         analyze(expression) {
-            check(expression, expression.expressionType)
+            val constructor = expression.resolveSuccessfulCall()?.symbol as? KaConstructorSymbol
+            check(expression, constructor?.containingClassId)
         }
     }
 
-    private fun check(element: KtElement, type: KaType?) {
-        val forbidden = annotations[type?.symbol?.classId?.asSingleFqName()?.asString()]
+    private fun check(element: KtElement, classId: ClassId?) {
+        val forbidden = annotations[classId?.asSingleFqName()?.asString()]
 
         if (forbidden != null) {
             val message = if (forbidden.reason != null) {

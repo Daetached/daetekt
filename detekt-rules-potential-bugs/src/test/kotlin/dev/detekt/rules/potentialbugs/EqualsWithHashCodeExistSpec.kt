@@ -9,6 +9,29 @@ import org.junit.jupiter.api.Test
 class EqualsWithHashCodeExistSpec {
     private val subject = EqualsWithHashCodeExist(Config.empty)
 
+    @Test
+    fun `does not report a local equals function in a top level property`() {
+        val code = """
+            val check = {
+                fun equals(other: Any?): Boolean = other == null
+                equals(null)
+            }
+        """.trimIndent()
+        assertThat(subject.lint(code)).isEmpty()
+    }
+
+    @Test
+    fun `reports a class nested in a data class`() {
+        val code = """
+            data class Outer(val i: Int) {
+                class Nested {
+                    override fun hashCode(): Int = 1
+                }
+            }
+        """.trimIndent()
+        assertThat(subject.lint(code)).hasSize(1)
+    }
+
     @Nested
     inner class `some classes with equals() and hashCode() functions` {
 

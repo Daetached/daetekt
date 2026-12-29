@@ -33,6 +33,8 @@ class ObjectPropertyNaming(config: Config) :
     private val privatePropertyPattern: Regex by config("(_)?[A-Za-z][_A-Za-z0-9]*") { it.toRegex() }
 
     override fun visitProperty(property: KtProperty) {
+        super.visitProperty(property)
+
         if (property.isPropertyOfObjectDeclaration().not()) {
             return
         }

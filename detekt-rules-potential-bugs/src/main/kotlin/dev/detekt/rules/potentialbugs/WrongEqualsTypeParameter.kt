@@ -7,6 +7,7 @@ import dev.detekt.api.Finding
 import dev.detekt.api.Rule
 import dev.detekt.psi.hasCorrectEqualsParameter
 import org.jetbrains.kotlin.psi.KtClass
+import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtNamedFunction
 
 /**
@@ -39,24 +40,18 @@ class WrongEqualsTypeParameter(config: Config) :
         "Wrong parameter type for `equals()` method found. To correctly override the `equals()` method use `Any?`."
     ) {
 
-    override fun visitClass(klass: KtClass) {
-        if (klass.isInterface()) {
-            return
-        }
-        super.visitClass(klass)
-    }
+    override fun visitClassOrObject(classOrObject: KtClassOrObject) {
+        super.visitClassOrObject(classOrObject)
+        if (classOrObject is KtClass && classOrObject.isInterface()) return
 
-    override fun visitNamedFunction(function: KtNamedFunction) {
-        if (function.name == "equals" && !function.isTopLevel && function.hasWrongEqualsSignature()) {
-            report(
-                Finding(
-                    Entity.atName(function),
-                    "equals() methods should only take one parameter " +
-                        "of type Any?."
-                )
-            )
-        }
+        classOrObject.body?.functions.orEmpty()
+            .filter { it.name == "equals" && it.hasWrongEqualsSignature() }
+            .forEach { report(Finding(Entity.atName(it), MESSAGE)) }
     }
 
     private fun KtNamedFunction.hasWrongEqualsSignature() = valueParameters.size == 1 && !hasCorrectEqualsParameter()
+
+    private companion object {
+        const val MESSAGE = "equals() methods should only take one parameter of type Any?."
+    }
 }

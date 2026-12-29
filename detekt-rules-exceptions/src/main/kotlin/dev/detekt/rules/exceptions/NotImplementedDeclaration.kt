@@ -34,6 +34,8 @@ class NotImplementedDeclaration(config: Config) :
     ) {
 
     override fun visitThrowExpression(expression: KtThrowExpression) {
+        super.visitThrowExpression(expression)
+
         val calleeExpression = expression.thrownExpression?.getCalleeExpressionIfAny()
         if (calleeExpression?.text == "NotImplementedError") {
             report(Finding(Entity.from(expression), description))
@@ -41,6 +43,8 @@ class NotImplementedDeclaration(config: Config) :
     }
 
     override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
+
         if (expression.calleeExpression?.text == "TODO") {
             val size = expression.valueArguments.size
             if (size == 0 || size == 1) {

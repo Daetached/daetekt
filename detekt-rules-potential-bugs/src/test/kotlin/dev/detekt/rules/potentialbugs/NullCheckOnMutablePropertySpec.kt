@@ -12,6 +12,20 @@ class NullCheckOnMutablePropertySpec(private val env: KotlinEnvironmentContainer
     private val subject = NullCheckOnMutableProperty(Config.empty)
 
     @Test
+    fun `reports a mutable property that is declared after its null check`() {
+        val code = """
+            class A {
+                fun foo() {
+                    if (a != null) println(2 + a!!)
+                }
+
+                private var a: Int? = 0
+            }
+        """.trimIndent()
+        assertThat(subject.lintWithContext(env, code)).hasSize(1)
+    }
+
+    @Test
     fun `should report a null-check on a mutable constructor property`() {
         val code = """
             class A(private var a: Int?) {

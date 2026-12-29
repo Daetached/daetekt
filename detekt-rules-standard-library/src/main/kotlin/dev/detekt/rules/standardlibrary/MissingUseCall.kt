@@ -12,9 +12,7 @@ import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.components.resolveToCall
 import org.jetbrains.kotlin.analysis.api.expressions.expressionType
 import org.jetbrains.kotlin.analysis.api.expressions.returnType
-import org.jetbrains.kotlin.analysis.api.resolution.KaCallableMemberCall
 import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
-import org.jetbrains.kotlin.analysis.api.resolution.successfulCallOrNull
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
@@ -23,13 +21,13 @@ import org.jetbrains.kotlin.analysis.api.symbols.symbol
 import org.jetbrains.kotlin.analysis.api.types.allSupertypes
 import org.jetbrains.kotlin.analysis.api.types.symbol
 import org.jetbrains.kotlin.lexer.KtTokens
+import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.psi.KtBlockExpression
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtClassBody
 import org.jetbrains.kotlin.psi.KtClassInitializer
 import org.jetbrains.kotlin.psi.KtContainerNodeForControlStructureBody
-import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtIfExpression
 import org.jetbrains.kotlin.psi.KtLambdaExpression
@@ -93,9 +91,6 @@ class MissingUseCall(config: Config) :
         )
     )
 
-    private val traversedParentExpression: MutableSet<PsiElement> = mutableSetOf()
-    private val usedReferences: MutableSet<KaSymbol> = mutableSetOf()
-
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
         checkAndReport(expression)
@@ -131,7 +126,12 @@ class MissingUseCall(config: Config) :
         val symbol = if (expr is KtObjectLiteralExpression) {
             expr.symbol
         } else {
-            KtPsiUtil.safeDeparenthesize(expr).resolveToCall()?.singleFunctionCallOrNull()?.symbol?.returnType?.symbol
+            KtPsiUtil.safeDeparenthesize(expr)
+                .resolveToCall()
+                ?.singleFunctionCallOrNull()
+                ?.symbol
+                ?.returnType
+                ?.symbol
         } ?: return false
         return isChildOfCloseable(symbol)
     }
@@ -144,9 +144,12 @@ class MissingUseCall(config: Config) :
             return false
         }
 
-        val superTypes = classSymbol.superTypes.flatMap { listOf(it) + it.allSupertypes }
-        return superTypes.any { it.symbol?.classId?.asSingleFqName() in listOfCloseables }
+        return classSymbol.classId.isCloseable() || classSymbol.superTypes.any { superType ->
+            superType.symbol?.classId.isCloseable() || superType.allSupertypes.any { it.symbol?.classId.isCloseable() }
+        }
     }
+
+    private fun ClassId?.isCloseable(): Boolean = this?.asSingleFqName() in listOfCloseables
 
     context(_: KaSession)
     private fun shouldReport(expression: KtExpression): Boolean {
@@ -158,8 +161,7 @@ class MissingUseCall(config: Config) :
 
         return !isIgnoredProperty && when {
             expressionParent is KtQualifiedExpression -> {
-                expressionParent.doesEndWithUse().not() &&
-                    expressionParent.firstCallableReceiverOrNull().isCloseableNotUsed()
+                expressionParent.doesEndWithUse().not() && expressionParent.isReceiverCallChain().not()
             }
 
             isPartOfIfElseExpressionReturningCloseable(expression) -> {
@@ -177,7 +179,7 @@ class MissingUseCall(config: Config) :
             else -> {
                 true
             }
-        }.also { traversedParentExpression.add(expressionParent) }
+        }
     }
 
     context(_: KaSession)
@@ -201,19 +203,13 @@ class MissingUseCall(config: Config) :
     }
 
     context(_: KaSession)
-    private fun KtQualifiedExpression.doesEndWithUse(): Boolean {
-        receiverExpression.resolveToCall()?.successfulCallOrNull<KaCallableMemberCall<*, *>>()?.symbol?.let {
-            usedReferences.add(it)
-        }
-        return selectorExpression?.resolveToCall()?.singleFunctionCallOrNull()?.symbol?.callableId
+    private fun KtQualifiedExpression.doesEndWithUse(): Boolean =
+        selectorExpression?.resolveToCall()?.singleFunctionCallOrNull()?.symbol?.callableId
             ?.asSingleFqName() in useFqNames
-    }
 
     context(_: KaSession)
-    private fun KtElement?.isCloseableNotUsed(): Boolean {
-        this ?: return true
-        return resolveToCall()?.singleFunctionCallOrNull()?.symbol as? KaSymbol in usedReferences
-    }
+    private fun KtQualifiedExpression.isReceiverCallChain(): Boolean =
+        (receiverExpression as? KtQualifiedExpression)?.resolveToCall()?.singleFunctionCallOrNull() != null
 
     context(_: KaSession)
     private fun isPropertyUsedWithUse(property: KtProperty): Boolean {
@@ -297,23 +293,6 @@ class MissingUseCall(config: Config) :
             } else {
                 expression.parent
             }
-        }
-        return expression
-    }
-
-    context(_: KaSession)
-    private fun KtQualifiedExpression.firstCallableReceiverOrNull(): KtElement? {
-        fun KtExpression.isCallableExpression(): Boolean = resolveToCall()?.singleFunctionCallOrNull() != null
-
-        var expression = receiverExpression
-
-        if (expression.isCallableExpression().not()) return null
-
-        while (
-            expression is KtQualifiedExpression &&
-            isCallableExpression()
-        ) {
-            expression = expression.receiverExpression
         }
         return expression
     }

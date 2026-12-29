@@ -186,14 +186,14 @@ class OutdatedDocumentation(config: Config) :
 
     private fun processDocChildren(children: PsiChildRange): List<Declaration> =
         children
-            .map {
+            .flatMap {
                 when (it) {
                     is KDocSection -> processDocChildren(it.allChildren)
                     is KDocTag -> processDocTag(it)
                     else -> emptyList()
                 }
             }
-            .fold(emptyList()) { acc, declarations -> acc + declarations }
+            .toList()
 
     @Suppress("ElseCaseInsteadOfExhaustiveWhen")
     private fun processDocTag(docTag: KDocTag): List<Declaration> {

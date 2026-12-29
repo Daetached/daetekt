@@ -79,8 +79,8 @@ class NullableBooleanCheck(config: Config) :
     private fun KtBinaryExpression.shouldReport(): Boolean {
         if (operationToken != KtTokens.ELVIS) return false
         if (right?.isBooleanConstant() != true) return false
-        if (left?.isNullableBoolean() != true) return false
-        return !onlyConditionals || isUsedInCondition()
+        if (onlyConditionals && !isUsedInCondition()) return false
+        return left?.isNullableBoolean() == true
     }
 
     private fun KtExpression.isBooleanConstant() = node.elementType == KtNodeTypes.BOOLEAN_CONSTANT

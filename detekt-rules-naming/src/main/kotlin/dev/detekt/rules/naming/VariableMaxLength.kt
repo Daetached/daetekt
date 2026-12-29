@@ -19,6 +19,8 @@ class VariableMaxLength(config: Config) :
     private val maximumVariableNameLength: Int by config(DEFAULT_MAXIMUM_VARIABLE_NAME_LENGTH)
 
     override fun visitProperty(property: KtProperty) {
+        super.visitProperty(property)
+
         if (property.isOverride()) {
             return
         }

@@ -19,8 +19,8 @@ fun KtCallExpression.isCalling(callableIds: List<CallableId>): Boolean =
 
 private fun KtCallExpression.canBeNamed(callableIds: List<CallableId>): Boolean {
     val name = (calleeExpression as? KtNameReferenceExpression)?.getReferencedName() ?: return true
-    val names = callableIds.map { it.callableName.asString() }
-    return name in names || "invoke" in names || containingKtFile.hasImportAlias(name)
+    val isKnownName = callableIds.any { id -> id.callableName.asString().let { it == name || it == "invoke" } }
+    return isKnownName || containingKtFile.hasImportAlias(name)
 }
 
 fun KtCallExpression.isCallingWithNonNullCheckArgument(callableId: CallableId): Boolean {

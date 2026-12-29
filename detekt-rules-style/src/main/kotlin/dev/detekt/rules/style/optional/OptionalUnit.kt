@@ -73,16 +73,18 @@ class OptionalUnit(config: Config) :
     }
 
     override fun visitBlockExpression(expression: KtBlockExpression) {
-        val statements = expression.statements
-        val lastStatement = statements.lastOrNull() ?: return
+        val units = expression.statements.filter { it is KtNameReferenceExpression && it.text == UNIT }
+        if (units.isNotEmpty()) reportUnusedUnits(expression, units)
 
+        super.visitBlockExpression(expression)
+    }
+
+    private fun reportUnusedUnits(expression: KtBlockExpression, units: List<KtExpression>) {
         analyze(expression) {
-            statements
+            units
                 .filter {
                     when {
-                        it !is KtNameReferenceExpression || it.text != UNIT -> false
-
-                        it != lastStatement -> true
+                        it != expression.statements.last() -> true
 
                         !it.isUsedAsExpression -> true
 
@@ -102,8 +104,6 @@ class OptionalUnit(config: Config) :
                     )
                 }
         }
-
-        super.visitBlockExpression(expression)
     }
 
     @OptIn(KaIdeApi::class)
@@ -150,10 +150,8 @@ class OptionalUnit(config: Config) :
 
     private fun KtExpression.isGenericOrNothingType(): Boolean {
         analyze(this) {
-            val isGenericType = resolveToCall()
-                ?.singleCallOrNull<KaCallableMemberCall<*, *>>()
-                ?.symbol
-                ?.returnType is KaTypeParameterType
+            val call = resolveToCall()?.singleCallOrNull<KaCallableMemberCall<*, *>>()
+            val isGenericType = call?.symbol?.returnType is KaTypeParameterType
             val isNothingType = expressionType?.classId == KaStandardTypeClassIds.NOTHING
             // Either the function initializer returns Nothing or it is a generic function
             // into which Unit is passed, but not both.

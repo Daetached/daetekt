@@ -35,6 +35,8 @@ interface DetektExtension {
 
     val validateClasspath: Property<Boolean>
 
+    val trustCompilation: Property<Boolean>
+
     val allRules: Property<Boolean>
 
     val buildUponDefaultConfig: Property<Boolean>

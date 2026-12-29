@@ -26,6 +26,7 @@ import org.jetbrains.kotlin.analysis.api.resolution.successfulCallOrNull
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaConstructorSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaPropertyAccessorSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaPropertySymbol
 import org.jetbrains.kotlin.analysis.api.symbols.allOverriddenSymbols
@@ -80,6 +81,10 @@ class ForbiddenMethodCall(config: Config) :
         )
     ) { list ->
         list.map { ForbiddenMethod(fromFunctionSignature(it.value), it.reason) }
+    }
+
+    private val methodNames: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
+        methods.mapTo(HashSet()) { it.value.simpleName }
     }
 
     override fun visitCallExpression(expression: KtCallExpression) {
@@ -150,6 +155,7 @@ class ForbiddenMethodCall(config: Config) :
             val symbols = when (kaCall) {
                 is KaCallableMemberCall<*, *> -> {
                     val expressionSymbol = kaCall.partiallyAppliedSymbol.symbol
+                    if (!mayBeForbidden(expressionSymbol)) return@sequence
                     sequenceOf(expressionSymbol).plus(expressionSymbol.allOverriddenSymbols).map {
                         if (
                             it is KaPropertySymbol &&
@@ -178,6 +184,11 @@ class ForbiddenMethodCall(config: Config) :
 
             yieldAll(symbols)
         }
+
+    private fun mayBeForbidden(symbol: KaCallableSymbol): Boolean {
+        val name = symbol.callableId?.callableName?.asString()
+        return name == null || symbol is KaPropertySymbol || symbol is KaConstructorSymbol || name in methodNames
+    }
 
     private fun KaPropertySymbol.isGetterOrSetter(): Boolean = hasSetter || hasGetter
 

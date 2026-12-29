@@ -36,6 +36,8 @@ class UseRequire(config: Config) :
     RequiresAnalysisApi {
 
     override fun visitThrowExpression(expression: KtThrowExpression) {
+        super.visitThrowExpression(expression)
+
         if (!expression.isIllegalArgumentException()) return
         if (expression.hasMoreExpressionsInBlock()) return
 

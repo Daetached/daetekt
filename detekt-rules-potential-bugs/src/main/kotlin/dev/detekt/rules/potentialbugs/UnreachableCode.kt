@@ -1,5 +1,6 @@
 package dev.detekt.rules.potentialbugs
 
+import com.intellij.psi.PsiElement
 import dev.detekt.api.ActiveByDefault
 import dev.detekt.api.Config
 import dev.detekt.api.Entity
@@ -13,6 +14,7 @@ import org.jetbrains.kotlin.analysis.api.fir.diagnostics.KaFirDiagnostic
 import org.jetbrains.kotlin.analysis.api.fir.diagnostics.KaUnstableDiagnosticApi
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.psi.KtExpression
+import org.jetbrains.kotlin.psi.KtFile
 
 /**
  * Reports unreachable code.
@@ -42,19 +44,22 @@ class UnreachableCode(config: Config) :
     ),
     RequiresAnalysisApi {
 
+    private var unreachable: Set<PsiElement> = emptySet()
+
     @OptIn(KaExperimentalApi::class, KaUnstableDiagnosticApi::class)
+    override fun preVisit(root: KtFile) {
+        unreachable = analyze(root) {
+            root.diagnostics()
+                .withCheckers(KaDiagnosticCheckerKind.COMMON, KaDiagnosticCheckerKind.EXTENDED)
+                .filter { it is KaFirDiagnostic.UnreachableCode || it is KaFirDiagnostic.UselessElvis }
+                .mapTo(HashSet()) { it.psi }
+        }
+    }
+
     override fun visitExpression(expression: KtExpression) {
         super.visitExpression(expression)
 
-        val isUnreachableCode = analyze(expression) {
-            expression
-                .diagnostics()
-                .directOnly(true)
-                .withCheckers(KaDiagnosticCheckerKind.COMMON, KaDiagnosticCheckerKind.EXTENDED)
-                .any { it is KaFirDiagnostic.UnreachableCode || it is KaFirDiagnostic.UselessElvis }
-        }
-
-        if (isUnreachableCode) {
+        if (expression in unreachable) {
             report(
                 Finding(
                     Entity.from(expression),

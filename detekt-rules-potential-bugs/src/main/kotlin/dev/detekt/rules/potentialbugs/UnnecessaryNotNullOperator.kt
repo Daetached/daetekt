@@ -6,13 +6,8 @@ import dev.detekt.api.Entity
 import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
-import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
-import org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnosticCheckerKind
-import org.jetbrains.kotlin.analysis.api.diagnostics.diagnostics
-import org.jetbrains.kotlin.analysis.api.fir.diagnostics.KaFirDiagnostic
-import org.jetbrains.kotlin.analysis.api.fir.diagnostics.KaUnstableDiagnosticApi
-import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.lexer.KtTokens
+import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtUnaryExpression
 
 /**
@@ -36,22 +31,24 @@ class UnnecessaryNotNullOperator(config: Config) :
     ),
     RequiresAnalysisApi {
 
-    @OptIn(KaExperimentalApi::class, KaUnstableDiagnosticApi::class)
+    private lateinit var reports: Lazy<CompilerReports>
+
+    override fun preVisit(root: KtFile) {
+        reports = CompilerReports.of(root)
+    }
+
     override fun visitUnaryExpression(expression: KtUnaryExpression) {
         super.visitUnaryExpression(expression)
 
         if (expression.operationToken != KtTokens.EXCLEXCL) return
 
-        analyze(expression) {
-            val compilerReports = expression.diagnostics().directOnly(true).withCheckers(KaDiagnosticCheckerKind.COMMON)
-            if (compilerReports.any { it is KaFirDiagnostic.UnnecessaryNotNullAssertion }) {
-                report(
-                    Finding(
-                        Entity.from(expression),
-                        "${expression.text} contains an unnecessary not-null (!!) operators"
-                    )
+        if (expression in reports.value.unnecessaryNotNullOperators) {
+            report(
+                Finding(
+                    Entity.from(expression),
+                    "${expression.text} contains an unnecessary not-null (!!) operators"
                 )
-            }
+            )
         }
     }
 }

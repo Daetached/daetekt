@@ -47,6 +47,7 @@ class MaxChainedCallsOnSameLine(config: Config) :
 
     override fun visitQualifiedExpression(expression: KtQualifiedExpression) {
         super.visitQualifiedExpression(expression)
+        if (expression.chainLength() < maxChainedCalls) return
 
         val parent = expression.parent
 
@@ -66,6 +67,13 @@ class MaxChainedCallsOnSameLine(config: Config) :
             )
         }
     }
+
+    private fun KtExpression.chainLength(): Int =
+        when (this) {
+            is KtQualifiedExpression -> receiverExpression.chainLength() + 1
+            is KtUnaryExpression -> baseExpression?.chainLength() ?: 0
+            else -> 0
+        }
 
     private fun KtExpression.countChainedCalls(): Int =
         when (this) {
