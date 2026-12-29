@@ -4,7 +4,10 @@ plugins {
 }
 
 val extraDepsToPackage = configurations.register("extraDepsToPackage")
-configurations.implementation {
+configurations.compileOnly {
+    extendsFrom(extraDepsToPackage)
+}
+configurations.testImplementation {
     extendsFrom(extraDepsToPackage)
 }
 
@@ -19,10 +22,10 @@ dependencies {
         exclude(group = "org.jetbrains.kotlin")
     }
     extraDepsToPackage(libs.ec4j)
+    extraDepsToPackage(libs.slf4j.api)
 
-    runtimeOnly(libs.slf4j.api)
-
-    implementation(libs.kotlin.analysisApiIntellijApiSurfaceComponents)
+    compileOnly(libs.kotlin.analysisApiIntellijApiSurfaceComponents)
+    testImplementation(libs.kotlin.analysisApiIntellijApiSurfaceComponents)
     testImplementation(projects.detektApi)
     testRuntimeOnly(projects.detektPsiUtils)
     testImplementation(projects.detektTest)
@@ -40,11 +43,8 @@ dependencies {
 
 tasks.jar {
     duplicatesStrategy = DuplicatesStrategy.INCLUDE // allow duplicates
-    dependsOn(configurations.runtimeClasspath, extraDepsToPackage)
-    from(
-        { configurations.runtimeClasspath.get().map { zipTree(it) } },
-        { extraDepsToPackage.get().map { zipTree(it) } },
-    )
+    dependsOn(extraDepsToPackage)
+    from({ extraDepsToPackage.get().map { zipTree(it) } })
 }
 
 tasks.named("generateConfig") {

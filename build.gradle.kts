@@ -4,6 +4,7 @@ import dev.detekt.gradle.report.ReportMergeTask
 plugins {
     id("releasing")
     id("me.daecole.daetekt")
+    id("me.daecole.daetangle") version "1.0.1" apply false
     id("org.jetbrains.dokka") version "2.3.1"
 }
 
@@ -45,15 +46,24 @@ val detektReportMergeSarif = tasks.register<ReportMergeTask>("detektReportMergeS
     output = layout.buildDirectory.file("reports/detekt/merge.sarif.json")
 }
 
+val engines = kotlinReleases().map { it.node }
+
 allprojects {
     group = "me.daecole.daetekt"
     version = Versions.currentOrSnapshot()
 
     apply(plugin = "me.daecole.daetekt")
 
+    pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+        apply(plugin = "me.daecole.daetangle")
+    }
+
     detekt {
         buildUponDefaultConfig = true
         baseline = file("$rootDir/config/detekt/baseline.xml")
+        if (name in engines) {
+            source.setFrom("$rootDir/$moduleName/src/main/kotlin", "$rootDir/$moduleName/src/test/kotlin")
+        }
 
         dependencies {
             plugin(project(":detekt-rules-ktlint-wrapper"))
@@ -63,10 +73,12 @@ allprojects {
     }
 
     dependencies {
-        detekt(project(":detekt-cli"))
+        detekt(project(":detekt-cli:${engines.last()}"))
     }
 
+    val isOlderEngine = name in engines.dropLast(1)
     tasks.withType<Detekt>().configureEach {
+        enabled = !isOlderEngine
         reports {
             checkstyle.required = true
             html.required = true

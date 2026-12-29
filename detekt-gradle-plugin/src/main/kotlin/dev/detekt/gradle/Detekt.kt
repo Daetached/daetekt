@@ -1,11 +1,11 @@
 package dev.detekt.gradle
 
-import dev.detekt.detekt_gradle_plugin.BuildConfig
 import dev.detekt.gradle.extensions.CompiledCode
 import dev.detekt.gradle.extensions.DetektReportType
 import dev.detekt.gradle.extensions.DetektReports
 import dev.detekt.gradle.extensions.FailOnSeverity
 import dev.detekt.gradle.internal.AnalyzedCode
+import dev.detekt.gradle.internal.EngineVersions
 import dev.detekt.gradle.internal.detektProcess
 import dev.detekt.gradle.invoke.AllRulesArgument
 import dev.detekt.gradle.invoke.AnalysisSessionsArgument
@@ -142,6 +142,9 @@ abstract class Detekt @Inject constructor(
     @get:Internal
     abstract val trustCompilation: Property<Boolean>
 
+    @get:Internal
+    internal abstract val engineVersion: Property<String>
+
     @get:Nested
     abstract val compiledCode: CompiledCode
 
@@ -266,6 +269,7 @@ abstract class Detekt @Inject constructor(
             languageVersion = languageVersion.orNull,
             apiVersion = apiVersion.orNull,
             freeCompilerArgs = freeCompilerArgs.get(),
+            engineKotlin = EngineVersions().kotlinOf(engineVersion.get()),
         )
         val difference = analyzed.differenceFrom(compiledCode)
         logger.info(
@@ -345,7 +349,7 @@ abstract class Detekt @Inject constructor(
             }
             addAll(arguments)
         }
-        println("java -jar detekt-cli-${BuildConfig.DETEKT_VERSION}-all.jar ${arguments.joinToString(" ")}")
+        println("java -jar detekt-cli-${engineVersion.get()}-all.jar ${arguments.joinToString(" ")}")
         println("=".repeat(separatorLength))
     }
 

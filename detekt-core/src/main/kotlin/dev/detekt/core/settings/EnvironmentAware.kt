@@ -76,7 +76,7 @@ internal class EnvironmentFacade(
 ) : AutoCloseable,
     EnvironmentAware {
 
-    private lateinit var sourceModule: KaSourceModule
+    private val sourceModule: KaSourceModule
 
     private val disposable: Disposable = Disposer.newDisposable()
 
@@ -92,15 +92,14 @@ internal class EnvironmentFacade(
     override val languageVersionSettings: LanguageVersionSettings
         get() = configuration.languageVersionSettings
 
-    @OptIn(KaExperimentalApi::class)
     override val ktFiles: List<KtFile>
-        get() = sourceModule.psiRoots.filterIsInstance<KtFile>()
+        get() = sourceModule.kotlinFiles()
 
     init {
         ActiveEnvironments.acquire()
         try {
             val standaloneSession = buildStandaloneAnalysisAPISession(disposable) {
-                ActiveEnvironments.keepApplication()
+                ActiveEnvironments.keepApplication(configuration)
                 NeverCanceled.install()
                 onApplicationReady()
                 // Required for autocorrect support
@@ -140,7 +139,7 @@ internal class EnvironmentFacade(
                         SourceVirtualFile(File(root.path), localFileSystem, contents)
                     }
 
-                    sourceModule = buildKtSourceModule {
+                    val module = buildKtSourceModule {
                         addSourceVirtualFiles(sourceFiles)
                         platform = targetPlatform
                         moduleName = "source"
@@ -155,12 +154,14 @@ internal class EnvironmentFacade(
 
                         languageVersionSettings = KnownFeatures(configuration.languageVersionSettings)
                     }
-                    stubs?.install(ktFiles)
-                    onFilesCreated(ktFiles)
+                    val files = module.kotlinFiles()
+                    stubs?.install(files)
+                    onFilesCreated(files)
 
-                    addModule(sourceModule)
+                    addModule(module)
                 }
             }
+            sourceModule = standaloneSession.modulesWithFiles.keys.single()
             openProject = standaloneSession.project as? MockProject
             openProject?.removeCacheCleaner()
         } catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {
@@ -191,6 +192,9 @@ internal class EnvironmentFacade(
 context(session: KaSession)
 internal fun currentSession(): Any = session
 
+@OptIn(KaExperimentalApi::class)
+private fun KaSourceModule.kotlinFiles(): List<KtFile> = psiRoots.filterIsInstance<KtFile>()
+
 @OptIn(KaImplementationDetail::class)
 private fun MockProject.removeCacheCleaner() {
     picoContainer.unregisterComponent(KaFirCacheCleaner::class.java.name)
@@ -218,9 +222,8 @@ private object ActiveEnvironments {
     }
 
     @Synchronized
-    fun keepApplication() {
-        val current = KotlinCoreApplicationEnvironment.instance
-        if (kept !== current) kept = KotlinCoreApplicationEnvironment.getOrCreateApplicationEnvironment(application)
+    fun keepApplication(configuration: CompilerConfiguration) {
+        if (kept !== currentApplication()) kept = openApplication(application, configuration)
     }
 
     @Synchronized
@@ -246,7 +249,7 @@ private fun KtLibraryModuleBuilder.addRoots(
 @OptIn(CoreEnvironmentDeprecation::class)
 private fun clearJarCaches() {
     ZipHandler.clearFileAccessorCache()
-    val applicationEnvironment = KotlinCoreApplicationEnvironment.instance ?: return
+    val applicationEnvironment = currentApplication() ?: return
     (applicationEnvironment.jarFileSystem as? CoreJarFileSystem)?.clearHandlersCache()
     (applicationEnvironment.jrtFileSystem as? CoreJrtFileSystem)?.clearRoots()
 }

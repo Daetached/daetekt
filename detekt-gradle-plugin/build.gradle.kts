@@ -22,6 +22,7 @@ plugins {
     // We use this published version of the detekt plugin to self analyse this project.
     id("dev.detekt") version "2.0.0-alpha.7"
     id("com.github.gmazzo.buildconfig") version "6.1.2"
+    id("me.daecole.daetangle") version "1.0.1"
 }
 
 group = "me.daecole.daetekt"
@@ -41,7 +42,7 @@ buildConfig {
     packageName("dev.detekt.detekt_gradle_plugin")
     buildConfigField("DETEKT_VERSION", project.version.toString())
     buildConfigField("DETEKT_COMPILER_PLUGIN_VERSION", project.version.toString())
-    buildConfigField("KOTLIN_IMPLEMENTATION_VERSION", libs.versions.kotlin.analysisApi.get())
+    buildConfigField("KOTLIN_RELEASES", kotlinReleases("../gradle.properties").joinToString(",") { it.artifact })
 }
 
 detekt {
@@ -125,7 +126,7 @@ testing {
 
 kotlin {
     @OptIn(ExperimentalBuildToolsApi::class, ExperimentalKotlinGradlePluginApi::class)
-    compilerVersion = "2.5.20-Beta1"
+    compilerVersion = "2.5.0"
 
     compilerOptions {
         jvmTarget = JvmTarget.JVM_1_8

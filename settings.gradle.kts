@@ -46,12 +46,23 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 enableFeaturePreview("STABLE_CONFIGURATION_CACHE")
 
 plugins {
+    id("dev.kikugie.stonecutter") version "0.10.1"
     id("com.gradle.develocity") version "4.6.2"
     id("com.gradle.common-custom-user-data-gradle-plugin") version "2.8.0"
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
     id("com.autonomousapps.build-health") version "3.21.0"
     // Kotlin plugin must be added to classpath to support build-health analysis
-    id("org.jetbrains.kotlin.jvm") version "2.5.20-Beta1" apply false
+    id("org.jetbrains.kotlin.jvm") version "2.5.0" apply false
+}
+
+stonecutter {
+    create(":detekt-core", ":detekt-cli") {
+        val nodes = providers.gradleProperty("detekt.kotlinReleases").get().split(',')
+            .map { it.trim().substringBefore('-') }
+            .associateBy { "k${it.replace('.', '-')}" }
+        versions(nodes)
+        vcsVersion = nodes.keys.last()
+    }
 }
 
 val isCiBuild = providers.environmentVariable("CI").isPresent

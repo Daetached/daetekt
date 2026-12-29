@@ -37,11 +37,13 @@ reporting {
 
 jacoco.toolVersion = libs.versions.jacoco.get()
 
+val newestNode = kotlinReleases().last().node
+
 dependencies {
     jacocoAggregation("me.daecole.daetekt:detekt-gradle-plugin")
     jacocoAggregation(projects.detektApi)
-    jacocoAggregation(projects.detektCli)
-    jacocoAggregation(projects.detektCore)
+    jacocoAggregation(project(":detekt-cli:$newestNode"))
+    jacocoAggregation(project(":detekt-core:$newestNode"))
     jacocoAggregation(projects.detektGenerator)
     jacocoAggregation(projects.detektMetrics)
     jacocoAggregation(projects.detektParser)

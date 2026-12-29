@@ -11,7 +11,6 @@ import dev.detekt.api.RuleSetId
 import dev.detekt.api.RuleSetProvider
 import dev.detekt.api.Severity
 import dev.detekt.api.internal.DefaultRuleSetProvider
-import dev.detekt.api.internal.whichDetekt
 import dev.detekt.api.valueOrNull
 import dev.detekt.core.util.isActiveOrDefault
 import dev.detekt.tooling.api.AnalysisMode
@@ -87,9 +86,7 @@ private fun RuleSet.getRules(
         }
 
 private fun generateDefaultUrl(ruleSetId: RuleSetId, ruleName: RuleName) =
-    URI("https://detekt.dev/docs/${docsVersion()}/rules/${ruleSetId.value.lowercase()}#${ruleName.value.lowercase()}")
-
-internal fun docsVersion(): String = whichDetekt().let { version -> if ("-dae" in version) "next" else version }
+    URI("https://detekt.dev/docs/next/rules/${ruleSetId.value.lowercase()}#${ruleName.value.lowercase()}")
 
 private val externalFirstPartyRuleSets = setOf(
     "ktlint",

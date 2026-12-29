@@ -1,6 +1,5 @@
 package dev.detekt.gradle.internal
 
-import dev.detekt.detekt_gradle_plugin.BuildConfig
 import dev.detekt.gradle.extensions.CompiledCode
 import org.assertj.core.api.Assertions.assertThat
 import org.gradle.testfixtures.ProjectBuilder
@@ -77,14 +76,18 @@ class AnalyzedCodeSpec {
         sources: Set<File> = setOf(source),
         libraries: Set<File> = setOf(library, classes),
         languageVersion: String? = null,
-    ) = AnalyzedCode(sources, libraries, languageVersion, apiVersion = null, freeCompilerArgs = emptyList())
+    ) = AnalyzedCode(sources, libraries, languageVersion, apiVersion = null, emptyList(), ENGINE_KOTLIN)
 
     private fun compiled(change: CompiledCode.() -> Unit = {}): CompiledCode =
         ProjectBuilder.builder().withProjectDir(dir).build().objects.newInstance(CompiledCode::class.java).also {
             it.sources.from(source, dir.resolve("Generated.kt"))
             it.libraries.from(library)
             it.classes.from(classes)
-            it.kotlinVersion.set(BuildConfig.KOTLIN_IMPLEMENTATION_VERSION)
+            it.kotlinVersion.set(ENGINE_KOTLIN)
             it.change()
         }
+
+    private companion object {
+        const val ENGINE_KOTLIN = "2.5.0"
+    }
 }

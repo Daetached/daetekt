@@ -38,6 +38,7 @@ import java.net.URI
 import java.util.concurrent.CompletionException
 import kotlin.io.path.Path
 import kotlin.io.path.absolute
+import kotlin.io.path.relativeTo
 
 class AnalyzerSpec {
 
@@ -180,7 +181,7 @@ class AnalyzerSpec {
                                 source = SourceLocation(8, 1),
                                 endSource = SourceLocation(8, 58),
                                 text = TextLocation(67, 124),
-                                path = Path("build/resources/test/cases/Test.kt"),
+                                path = testFile.relativeTo(Path("").absolute()),
                             ),
                         ),
                         references = emptyList(),

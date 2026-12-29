@@ -1,16 +1,10 @@
 package dev.detekt.rules.style
 
-import com.intellij.openapi.util.TextRange
 import dev.detekt.api.ActiveByDefault
 import dev.detekt.api.Config
 import dev.detekt.api.Entity
 import dev.detekt.api.Finding
-import dev.detekt.api.Location
 import dev.detekt.api.Rule
-import dev.detekt.api.SourceLocation
-import dev.detekt.api.TextLocation
-import dev.detekt.psi.absolutePath
-import org.jetbrains.kotlin.diagnostics.PsiDiagnosticUtils
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.psiUtil.endOffset
 
@@ -23,21 +17,9 @@ class NewLineAtEndOfFile(config: Config) : Rule(config, "Checks whether files en
     override fun visitKtFile(file: KtFile) {
         val text = file.text
         if (text.isNotEmpty() && !text.endsWith('\n')) {
-            val coords = PsiDiagnosticUtils.getLineAndColumnInPsiFile(
-                file,
-                TextRange(file.endOffset, file.endOffset)
-            )
-            val sourceLocation = SourceLocation(coords.line, coords.column)
-            val textLocation = TextLocation(file.endOffset, file.endOffset)
-            val location = Location(
-                source = sourceLocation,
-                endSource = sourceLocation,
-                text = textLocation,
-                path = file.containingFile.absolutePath()
-            )
             report(
                 Finding(
-                    Entity.from(file, location),
+                    Entity.from(file, file.locationOf(file.endOffset, file.endOffset)),
                     "The file ${file.name} is not ending with a new line."
                 )
             )

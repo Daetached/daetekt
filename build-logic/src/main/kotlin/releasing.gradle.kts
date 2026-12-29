@@ -6,11 +6,14 @@ val releaseAssetFiles = configurations.resolvable("releaseAssetFiles") {
 }
 
 dependencies {
-    releaseArtifacts(project(":detekt-cli")) {
-        targetConfiguration = "shadow" // com.github.jengelman.gradle.plugins.shadow.ShadowBasePlugin.CONFIGURATION_NAME
-    }
-    releaseArtifacts(project(":detekt-cli")) {
-        targetConfiguration = "shadowDist"
+    kotlinReleases().forEach { release ->
+        releaseArtifacts(project(":detekt-cli:${release.node}")) {
+            // com.github.jengelman.gradle.plugins.shadow.ShadowBasePlugin.CONFIGURATION_NAME
+            targetConfiguration = "shadow"
+        }
+        releaseArtifacts(project(":detekt-cli:${release.node}")) {
+            targetConfiguration = "shadowDist"
+        }
     }
     releaseArtifacts(project(":detekt-generator")) {
         targetConfiguration = "shadow" // com.github.jengelman.gradle.plugins.shadow.ShadowBasePlugin.CONFIGURATION_NAME

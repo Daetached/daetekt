@@ -3,12 +3,13 @@ package dev.detekt.gradle.plugin
 import com.android.build.api.AndroidPluginVersion
 import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.variant.AndroidComponentsExtension
-import dev.detekt.detekt_gradle_plugin.BuildConfig
 import dev.detekt.gradle.Detekt
 import dev.detekt.gradle.DetektCreateBaselineTask
 import dev.detekt.gradle.DetektGenerateConfigTask
 import dev.detekt.gradle.extensions.DetektExtension
 import dev.detekt.gradle.internal.DetektPlain
+import dev.detekt.gradle.internal.EngineVersions
+import dev.detekt.gradle.internal.engineVersion
 import dev.detekt.gradle.plugin.DetektBasePlugin.Companion.CONFIG_DIR_NAME
 import dev.detekt.gradle.plugin.DetektBasePlugin.Companion.CONFIG_FILE
 import dev.detekt.gradle.plugin.internal.DetektAndroidCompilations
@@ -133,7 +134,7 @@ class DetektPlugin : Plugin<Project> {
             configuration.isCanBeConsumed = false
 
             configuration.defaultDependencies { dependencySet ->
-                val version = extension.toolVersion.get()
+                val version = project.engineVersion(extension)
                 dependencySet.add(
                     project.dependencies.create("me.daecole.daetekt:detekt-cli:$version")
                 )
@@ -216,4 +217,7 @@ internal fun ProviderFactory.isWorkerApiEnabled(): Boolean =
     gradleProperty("detekt.use.worker.api").getOrElse("false") == "true"
 
 @Incubating
-fun getSupportedKotlinVersion(): String = BuildConfig.KOTLIN_IMPLEMENTATION_VERSION
+fun getSupportedKotlinVersion(project: Project): String {
+    val extension = project.extensions.getByType(DetektExtension::class.java)
+    return EngineVersions().kotlinOf(project.engineVersion(extension))
+}

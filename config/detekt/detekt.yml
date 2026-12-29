@@ -67,10 +67,18 @@ exceptions:
 ktlint:
   active: true
   autoCorrect: true
+  BlockCommentInitialStarAlignment:
+    excludes: ['**/KotlinVariations.kt']
+  CommentSpacing:
+    excludes: ['**/KotlinVariations.kt']
+  CommentWrapping:
+    excludes: ['**/KotlinVariations.kt']
   Filename:
     active: false
   FunctionSignature:
     functionBodyExpressionWrapping: multiline
+  ImportOrdering:
+    excludes: ['**/KotlinVariations.kt']
   Indentation:
     indentExplicitConstructorProperty: false
   Kdoc:
@@ -267,6 +275,7 @@ style:
     excludeGuardClauses: true
   SpacingAfterPackageAndImports:
     active: true
+    excludes: ['**/KotlinVariations.kt']
   UnderscoresInNumericLiterals:
     active: true
   UnnecessaryBackticks:

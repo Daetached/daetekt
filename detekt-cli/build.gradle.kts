@@ -1,6 +1,6 @@
 plugins {
     id("com.gradleup.shadow") version "9.6.1"
-    id("module")
+    id("engine")
     id("application")
 }
 
@@ -20,17 +20,17 @@ dependencies {
     implementation(projects.detektApi)
     implementation(projects.detektTooling)
     implementation(projects.detektUtils)
-    runtimeOnly(projects.detektCore)
+    runtimeOnly(project(":detekt-core:${kotlinRelease.node}"))
     runtimeOnly(projects.detektRules)
     runtimeOnly(projects.detektReportHtml)
     runtimeOnly(projects.detektReportMarkdown)
     runtimeOnly(projects.detektReportSarif)
     runtimeOnly(projects.detektReportCheckstyle)
-    implementation(libs.kotlin.analysisApiImplementation)
-    implementation(libs.kotlin.analysisApiIntellijApiSurfaceComponents)
-    implementation(libs.kotlin.analysisApiSurface)
+    implementation(kotlinRelease.library(libs.kotlin.analysisApiIntellijApiSurfaceComponents))
+    implementation(kotlinRelease.library(libs.kotlin.analysisApiSurface))
 
-    runtimeOnly(libs.kotlin.analysisApiStandaloneImplementation)
+    runtimeOnly(kotlinRelease.library(libs.kotlin.analysisApiImplementation))
+    runtimeOnly(kotlinRelease.library(libs.kotlin.analysisApiStandaloneImplementation))
 
     testImplementation(projects.detektTestUtils)
     testImplementation(libs.assertj.core)
@@ -100,7 +100,8 @@ tasks {
     }
 
     check {
-        dependsOn(runWithHelpFlag, runWithArgsFile)
+        dependsOn(runWithHelpFlag)
+        if (kotlinRelease == kotlinReleases().last()) dependsOn(runWithArgsFile)
     }
 }
 

@@ -29,7 +29,7 @@ dependencies {
     implementation(libs.kotlin.analysisApiStandaloneSurface)
     runtimeOnly(libs.kotlin.analysisApiStandaloneImplementation)
     implementation(libs.kotlin.analysisApiSurface)
-    detektCli(projects.detektCli)
+    detektCli(project(":detekt-cli:${kotlinReleases().last().node}"))
     implementation(projects.detektUtils)
     implementation(libs.clikt.core)
     generatedDocumentation(projects.detektRulesComments) { targetConfiguration = "generatedDocumentation" }

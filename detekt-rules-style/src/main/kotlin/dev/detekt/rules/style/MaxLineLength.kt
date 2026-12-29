@@ -1,23 +1,17 @@
 package dev.detekt.rules.style
 
-import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import dev.detekt.api.ActiveByDefault
 import dev.detekt.api.Config
 import dev.detekt.api.Configuration
 import dev.detekt.api.Entity
 import dev.detekt.api.Finding
-import dev.detekt.api.Location
 import dev.detekt.api.Rule
-import dev.detekt.api.SourceLocation
-import dev.detekt.api.TextLocation
 import dev.detekt.api.config
-import dev.detekt.psi.absolutePath
 import dev.detekt.psi.lastArgumentMatchesKotlinReferenceUrlSyntax
 import dev.detekt.psi.lastArgumentMatchesMarkdownUrlSyntax
 import dev.detekt.psi.lastArgumentMatchesUrl
 import org.jetbrains.kotlin.KtPsiSourceFileLinesMapping
-import org.jetbrains.kotlin.diagnostics.PsiDiagnosticUtils.getLineAndColumnRangeInPsiFile
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtStringTemplateExpression
 import org.jetbrains.kotlin.psi.psiUtil.getNonStrictParentOfType
@@ -60,14 +54,7 @@ class MaxLineLength(config: Config) :
             .forEach { (index, line) ->
                 val offset = sourceFileLinesMapping.getLineStartOffset(index)
                 val ktElement = findFirstMeaningfulKtElementInParents(file, offset, line) ?: file
-                val textRange = TextRange(offset, offset + line.length)
-                val lineAndColumnRange = getLineAndColumnRangeInPsiFile(file, textRange)
-                val location = Location(
-                    source = SourceLocation(lineAndColumnRange.start.line, lineAndColumnRange.start.column),
-                    endSource = SourceLocation(lineAndColumnRange.end.line, lineAndColumnRange.end.column),
-                    text = TextLocation(offset, offset + line.length),
-                    path = file.absolutePath(),
-                )
+                val location = file.locationOf(offset, offset + line.length)
                 report(Finding(Entity.from(ktElement, location), description))
             }
     }

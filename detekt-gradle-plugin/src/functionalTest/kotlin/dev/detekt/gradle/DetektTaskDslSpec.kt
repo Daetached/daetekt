@@ -557,7 +557,7 @@ class DetektTaskDslSpec {
 
         @Test
         fun `adds the custom detekt version to the dependencies`() {
-            assertThat(result.output).contains("me.daecole.daetekt:detekt-cli:$customVersion")
+            assertThat(result.output).contains("me.daecole.daetekt:detekt-cli:$customVersion-dae.")
         }
     }
 

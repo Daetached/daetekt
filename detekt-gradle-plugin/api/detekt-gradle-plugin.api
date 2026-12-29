@@ -183,7 +183,7 @@ public final class dev/detekt/gradle/plugin/DetektPlugin : org/gradle/api/Plugin
 }
 
 public final class dev/detekt/gradle/plugin/DetektPluginKt {
-	public static final fun getSupportedKotlinVersion ()Ljava/lang/String;
+	public static final fun getSupportedKotlinVersion (Lorg/gradle/api/Project;)Ljava/lang/String;
 }
 
 public abstract class dev/detekt/gradle/report/ReportMergeTask : org/gradle/api/DefaultTask {

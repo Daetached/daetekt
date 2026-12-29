@@ -1,4 +1,7 @@
 import com.gradle.develocity.agent.gradle.test.DevelocityTestConfiguration
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.KotlinJvm
+import com.vanniktech.maven.publish.SourcesJar
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
@@ -34,10 +37,10 @@ tasks.withType<JavaExec>().configureEach {
 }
 
 tasks.withType<Test>().configureEach {
-    if (project.name !in largeSuiteForks) usesService(testSlots)
+    if (project.moduleName !in largeSuiteForks) usesService(testSlots)
     @Suppress("MagicNumber")
     val functionalForks = if (name.startsWith("functionalTest")) 4 else 1
-    maxParallelForks = largeSuiteForks[project.name] ?: functionalForks
+    maxParallelForks = largeSuiteForks[project.moduleName] ?: functionalForks
     systemProperty("kotlin.environment.keepalive", "true")
     systemProperty("junit.jupiter.testinstance.lifecycle.default", "per_class")
     systemProperty("junit.platform.discovery.issue.severity.critical", "INFO")
@@ -84,6 +87,7 @@ tasks.withType<Test>().configureEach {
 
 kotlin {
     jvmToolchain(versionCatalog.findVersion("jdk").get().requiredVersion.toInt())
+    coreLibrariesVersion = versionCatalog.findVersion("kotlin-analysisApi").get().requiredVersion
 
     compilerOptions {
         jvmTarget = JvmTarget.fromTarget(jvmMajorVersion.toString())
@@ -95,7 +99,7 @@ kotlin {
         jvmDefault = JvmDefaultMode.NO_COMPATIBILITY
         freeCompilerArgs.add("-Xreturn-value-checker=check")
 
-        if (project.name != "detekt-gradle-plugin") {
+        if (project.moduleName != "detekt-gradle-plugin") {
             // Only enable progressive mode in non-DGP modules. DGP doesn't compile with latest language version so
             // progressive mode is not appropriate.
             progressiveMode = true
@@ -131,7 +135,7 @@ testing {
 
 java {
     withSourcesJar()
-    if (project.name !in setOf("detekt-gradle-plugin", "detekt-test-junit")) {
+    if (project.moduleName !in setOf("detekt-gradle-plugin", "detekt-test-junit")) {
         // DGP uses different versions of kotlin-gradle-api in test runtime and compile time
         consistentResolution {
             useCompileClasspathVersions()
@@ -141,7 +145,6 @@ java {
 
 // These projects are still allowed to have kotlin-analysis-api-implementation on their compile classpath, until this is fixed: https://github.com/detekt/detekt/issues/9978
 val permittedProjectsForAaImplementation = setOf(
-    "detekt-cli",
     "detekt-core",
     "detekt-metrics",
     "detekt-rules-style",
@@ -159,7 +162,7 @@ configurations.named("compileClasspath") {
         if (
             requested.group == "org.jetbrains.kotlin" &&
             requested.name in runtimeOnlyAaDependencies &&
-            project.name !in permittedProjectsForAaImplementation
+            project.moduleName !in permittedProjectsForAaImplementation
         ) {
             error("Usage of ${requested.group}:${requested.name} is forbidden in compileClasspath configuration.")
         }
@@ -168,4 +171,27 @@ configurations.named("compileClasspath") {
 
 tasks.withType<JavaCompile>().configureEach {
     options.release = jvmMajorVersion
+}
+
+val testKotlin = providers.gradleProperty("detekt.testKotlin").orNull?.let(::KotlinRelease)
+if (testKotlin != null && project.name == moduleName && moduleName != "detekt-gradle-plugin") {
+    val testUtils = files(rootDir.resolve("detekt-core/versions/${testKotlin.node}/build/classes/kotlin/testUtils"))
+        .builtBy(":detekt-core:${testKotlin.node}:testUtilsClasses")
+    configurations.testRuntimeClasspath {
+        disableConsistentResolution()
+        resolutionStrategy.eachDependency {
+            if (requested.group == "org.jetbrains.kotlin" && requested.name.startsWith("kotlin-analysis-api")) {
+                useVersion(testKotlin.artifact)
+            }
+        }
+    }
+    tasks.withType<Test>().configureEach {
+        classpath = testUtils + classpath
+    }
+}
+
+if (moduleName != "detekt-gradle-plugin") {
+    mavenPublishing {
+        configure(KotlinJvm(JavadocJar.Empty(), SourcesJar.Sources()))
+    }
 }

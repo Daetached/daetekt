@@ -10,7 +10,7 @@ import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageLocationWithRange
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSourceLocation
-import org.jetbrains.kotlin.diagnostics.PsiDiagnosticUtils.getLineAndColumnRangeInPsiFile
+import org.jetbrains.kotlin.diagnostics.PsiDiagnosticUtils
 import org.jetbrains.kotlin.psi.KtFile
 import java.util.concurrent.ConcurrentHashMap
 
@@ -46,16 +46,18 @@ internal class CompilerErrors(private val settings: ProcessingSettings, private 
                 .withCheckers(KaDiagnosticCheckerKind.COMMON)
                 .filter { it.severity == KaSeverity.ERROR }
                 .map { diagnostic ->
-                    val lineAndColumnRange =
-                        getLineAndColumnRangeInPsiFile(diagnostic.psi.containingFile, diagnostic.psi.textRange)
+                    val document = diagnostic.psi.containingFile.viewProvider.document
+                    val range = diagnostic.psi.textRange
+                    val start = PsiDiagnosticUtils.offsetToLineAndColumn(document, range.startOffset)
+                    val end = PsiDiagnosticUtils.offsetToLineAndColumn(document, range.endOffset)
 
                     val location = CompilerMessageLocationWithRange.create(
                         diagnostic.psi.containingFile.virtualFile.path,
-                        lineAndColumnRange.start.line,
-                        lineAndColumnRange.start.column,
-                        lineAndColumnRange.end.line,
-                        lineAndColumnRange.end.column,
-                        lineAndColumnRange.start.lineContent
+                        start.line,
+                        start.column,
+                        end.line,
+                        end.column,
+                        start.lineContent
                     )
                     CompilerError(diagnostic.defaultMessage, location)
                 }

@@ -6,6 +6,7 @@ import dev.detekt.gradle.extensions.CompiledCode
 import dev.detekt.gradle.extensions.DetektExtension
 import dev.detekt.gradle.internal.addVariantName
 import dev.detekt.gradle.internal.existingVariantOrBaseFile
+import dev.detekt.gradle.internal.kotlinPluginVersion
 import dev.detekt.gradle.plugin.DetektPlugin
 import org.gradle.api.Project
 import org.gradle.api.file.ConfigurableFileCollection
@@ -14,7 +15,6 @@ import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskProvider
 import org.jetbrains.kotlin.gradle.dsl.ExplicitApiMode
 import org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension
-import org.jetbrains.kotlin.gradle.plugin.KotlinBasePlugin
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
 import org.jetbrains.kotlin.gradle.plugin.KotlinTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
@@ -143,9 +143,7 @@ private fun CompiledCode.describe(project: Project, compile: Provider<KotlinJvmC
     sources.from(compile.flatMap { it.sources.elements })
     libraries.from(compile.flatMap { it.libraries.elements })
     classes.from(output)
-    kotlinVersion.convention(
-        project.provider { project.plugins.withType(KotlinBasePlugin::class.java).firstOrNull()?.pluginVersion }
-    )
+    kotlinVersion.convention(project.provider { project.kotlinPluginVersion })
     languageVersion.convention(compile.flatMap { it.compilerOptions.languageVersion }.map { it.version })
     apiVersion.convention(compile.flatMap { it.compilerOptions.apiVersion }.map { it.version })
     freeCompilerArgs.convention(compile.flatMap { it.compilerOptions.freeCompilerArgs })

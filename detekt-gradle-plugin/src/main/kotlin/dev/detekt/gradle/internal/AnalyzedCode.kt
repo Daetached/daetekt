@@ -1,6 +1,5 @@
 package dev.detekt.gradle.internal
 
-import dev.detekt.detekt_gradle_plugin.BuildConfig
 import dev.detekt.gradle.extensions.CompiledCode
 import java.io.File
 
@@ -11,6 +10,7 @@ internal class AnalyzedCode(
     private val languageVersion: String?,
     private val apiVersion: String?,
     private val freeCompilerArgs: List<String>,
+    private val engineKotlin: String,
 ) {
 
     fun differenceFrom(compiled: CompiledCode): String? =
@@ -18,9 +18,9 @@ internal class AnalyzedCode(
             compiled.classes.none(File::exists) ->
                 "no earlier step wrote classes for these sources"
 
-            !canRead(compiled.kotlinVersion.orNull) ->
+            !canRead(compiled.kotlinVersion.orNull, engineKotlin) ->
                 "the sources were compiled with Kotlin ${compiled.kotlinVersion.orNull}, " +
-                    "but detekt uses ${BuildConfig.KOTLIN_IMPLEMENTATION_VERSION}"
+                    "but detekt uses $engineKotlin"
 
             !compiled.sources.files.containsAll(sources.filter { it.extension in KOTLIN_EXTENSIONS }) ->
                 "some of the sources were not compiled before"
@@ -44,7 +44,7 @@ internal class AnalyzedCode(
     }
 }
 
-internal fun canRead(compiledWith: String?, detektUses: String = BuildConfig.KOTLIN_IMPLEMENTATION_VERSION): Boolean {
+internal fun canRead(compiledWith: String?, detektUses: String): Boolean {
     val compiled = compiledWith?.let(::languageLevel)
     val known = languageLevel(detektUses)
     return compiled != null && known != null && compiled <= known

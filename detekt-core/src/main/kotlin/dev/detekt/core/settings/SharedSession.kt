@@ -2,9 +2,7 @@ package dev.detekt.core.settings
 
 import com.intellij.mock.MockProject
 import com.intellij.psi.impl.file.impl.JavaFileManager
-import org.jetbrains.kotlin.analysis.api.KaPlatformInterface
-import org.jetbrains.kotlin.analysis.api.platform.java.KotlinJavaModuleAccessibilityChecker
-import org.jetbrains.kotlin.analysis.api.platform.java.KotlinJavaModuleAnnotationsProvider
+import org.jetbrains.kotlin.load.kotlin.PackagePartProvider
 import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
@@ -16,13 +14,11 @@ internal object SharedSession {
     val isAllowed: Boolean
         get() = System.getProperty(PROPERTY) != "false"
 
-    @OptIn(KaPlatformInterface::class)
     fun guard(project: MockProject): Boolean {
         val lock = Any()
         return try {
             guardFileManager(project.getService(JavaFileManager::class.java), lock)
-            guardService(project, KotlinJavaModuleAccessibilityChecker::class.java, lock)
-            guardService(project, KotlinJavaModuleAnnotationsProvider::class.java, lock)
+            servicesToGuard.forEach { guardService(project, it, lock) }
             true
         } catch (_: ReflectiveOperationException) {
             false
@@ -56,7 +52,7 @@ internal object SharedSession {
             .toList()
             .toTypedArray()
         return Proxy.newProxyInstance(target.javaClass.classLoader, interfaces) { _, method, arguments ->
-            synchronized(lock) {
+            val result = synchronized(lock) {
                 try {
                     @Suppress("SpreadOperator")
                     method.invoke(target, *(arguments ?: emptyArray()))
@@ -64,6 +60,7 @@ internal object SharedSession {
                     throw error.targetException
                 }
             }
+            if (result is PackagePartProvider) guarded(result, lock) else result
         }
     }
 }

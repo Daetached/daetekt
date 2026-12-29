@@ -2,6 +2,7 @@ package dev.detekt.gradle
 
 import dev.detekt.gradle.extensions.CompiledCode
 import dev.detekt.gradle.internal.AnalyzedCode
+import dev.detekt.gradle.internal.EngineVersions
 import dev.detekt.gradle.internal.detektProcess
 import dev.detekt.gradle.invoke.AllRulesArgument
 import dev.detekt.gradle.invoke.AnalysisSessionsArgument
@@ -111,6 +112,9 @@ abstract class DetektCreateBaselineTask @Inject constructor(
     @get:Internal
     abstract val trustCompilation: Property<Boolean>
 
+    @get:Internal
+    internal abstract val engineVersion: Property<String>
+
     @get:Nested
     abstract val compiledCode: CompiledCode
 
@@ -213,6 +217,7 @@ abstract class DetektCreateBaselineTask @Inject constructor(
             languageVersion = languageVersion.orNull,
             apiVersion = apiVersion.orNull,
             freeCompilerArgs = freeCompilerArgs.get(),
+            engineKotlin = EngineVersions().kotlinOf(engineVersion.get()),
         )
         val difference = analyzed.differenceFrom(compiledCode)
         logger.info(

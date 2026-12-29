@@ -1,18 +1,12 @@
 package dev.detekt.rules.style
 
-import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import dev.detekt.api.Config
 import dev.detekt.api.Entity
 import dev.detekt.api.Finding
-import dev.detekt.api.Location
 import dev.detekt.api.Rule
-import dev.detekt.api.SourceLocation
-import dev.detekt.api.TextLocation
-import dev.detekt.psi.absolutePath
 import dev.detekt.psi.isPartOfString
 import org.jetbrains.kotlin.KtPsiSourceFileLinesMapping
-import org.jetbrains.kotlin.diagnostics.PsiDiagnosticUtils.getLineAndColumnRangeInPsiFile
 import org.jetbrains.kotlin.psi.KtFile
 
 /**
@@ -38,17 +32,7 @@ class TrailingWhitespace(config: Config) :
                 val lineEndOffset = sourceFileLinesMapping.getLineStartOffset(index) + line.length
                 val ktElement = findFirstKtElementInParentsOrNull(file, lineEndOffset, line)
                 if (ktElement == null || !ktElement.isPartOfString()) {
-                    val startOffset = lineEndOffset - trailingWhitespaces
-                    val textRange = TextRange(startOffset, lineEndOffset)
-                    val lineAndColumnRange = getLineAndColumnRangeInPsiFile(file, textRange)
-                    val location =
-                        Location(
-                            source = SourceLocation(lineAndColumnRange.start.line, lineAndColumnRange.start.column),
-                            endSource = SourceLocation(lineAndColumnRange.end.line, lineAndColumnRange.end.column),
-                            text = TextLocation(startOffset, lineEndOffset),
-                            path = file.absolutePath(),
-                        )
-
+                    val location = file.locationOf(lineEndOffset - trailingWhitespaces, lineEndOffset)
                     report(Finding(Entity.from(file, location), createMessage(index)))
                 }
             }

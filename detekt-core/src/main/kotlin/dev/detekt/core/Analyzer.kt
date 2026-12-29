@@ -27,6 +27,7 @@ import dev.detekt.core.util.PathFilterPool
 import dev.detekt.core.util.Profiler
 import dev.detekt.core.util.ProgressFile
 import dev.detekt.core.util.pathRelativeTo
+import dev.detekt.detekt_core.BuildConfig
 import dev.detekt.suppressors.buildSuppressors
 import dev.detekt.tooling.api.AnalysisMode
 import dev.detekt.utils.PathFilters
@@ -242,7 +243,7 @@ private fun throwIllegalStateException(file: KtFile, error: Throwable): Nothing 
         Location: ${error.stackTrace.firstOrNull()?.toString()}
         The original exception type was: ${error.javaClass.name}
         The original exception message was: ${error.localizedMessage}
-        Running detekt '${whichDetekt()}' on Java '${whichJava()}' on OS '${whichOS()}'
+        Running detekt '${whichDetekt()}' for Kotlin '${BuildConfig.KOTLIN_VERSION}' on Java '${whichJava()}' on OS '${whichOS()}'
         If the exception message does not help, please feel free to create an issue on our GitHub page.
     """.trimIndent()
     throw IllegalStateException(message, error)

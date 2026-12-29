@@ -11,6 +11,7 @@ import org.gradle.kotlin.dsl.apply
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.get
 import org.gradle.kotlin.dsl.repositories
+import org.gradle.testfixtures.ProjectBuilder
 import org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapper
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -83,9 +84,11 @@ class DetektPlainSpec {
     }
 
     @Test
-    fun `resolves kotlin version from manifest`() {
-        val version = getSupportedKotlinVersion()
+    fun `finds the Kotlin version of the engine that was chosen by hand`() {
+        val project = ProjectBuilder.builder().build()
+        project.pluginManager.apply(DetektPlugin::class.java)
+        project.extensions.getByType(DetektExtension::class.java).toolVersion.set("2.2.0-dae.2.5.0")
 
-        assertThat(version).isNotBlank()
+        assertThat(getSupportedKotlinVersion(project)).isEqualTo("2.5.0")
     }
 }
