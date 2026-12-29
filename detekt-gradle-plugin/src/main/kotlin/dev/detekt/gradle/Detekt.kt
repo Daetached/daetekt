@@ -36,6 +36,7 @@ import dev.detekt.gradle.invoke.MultiPlatformEnabledArgument
 import dev.detekt.gradle.invoke.NoJdkArgument
 import dev.detekt.gradle.invoke.OptInArguments
 import dev.detekt.gradle.invoke.ParallelArgument
+import dev.detekt.gradle.invoke.PluginPropertiesArgument
 import dev.detekt.gradle.invoke.ProfileArgument
 import dev.detekt.gradle.invoke.ValidateClasspathArgument
 import dev.detekt.gradle.plugin.isWorkerApiEnabled
@@ -49,6 +50,7 @@ import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.model.ReplacedBy
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
@@ -85,6 +87,9 @@ abstract class Detekt @Inject constructor(
 
     @get:Classpath
     abstract val pluginClasspath: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val pluginProperties: MapProperty<String, String>
 
     @get:InputFiles // Why not InputFile? See https://github.com/gradle/gradle/issues/2016
     @get:Optional
@@ -241,6 +246,7 @@ abstract class Detekt @Inject constructor(
                 minSeverity = failOnSeverity.get()
             ),
             BasePathArgument(basePath.orNull),
+            PluginPropertiesArgument(pluginProperties.get()),
             DisableDefaultRuleSetArgument(disableDefaultRuleSets.get()),
             FreeArgs(freeCompilerArgs.get()),
             OptInArguments(optIn.get()),

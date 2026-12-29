@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.core.settings
 
 import dev.detekt.api.Config
@@ -12,9 +14,11 @@ import dev.detekt.core.writeRuleConfig
 import dev.detekt.core.writeSharedCallFixture
 import dev.detekt.test.utils.StringPrintStream
 import org.assertj.core.api.Assertions.assertThat
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
-import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
+import org.jetbrains.kotlin.analysis.api.resolution.function
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtFile
@@ -59,7 +63,7 @@ private class FirstFileRule(config: Config, private val first: AtomicReference<K
         first.compareAndSet(null, file)
         val call = checkNotNull(first.get().findDescendantOfType<KtCallExpression>())
         val callee = analyze(call) {
-            call.resolveToCall()?.singleFunctionCallOrNull()?.symbol?.callableId?.asSingleFqName()?.asString()
+            call.tryResolveCall()?.single?.function?.symbol?.callableId?.asSingleFqName()?.asString()
         }
         report(Finding(Entity.from(own), "first=$callee"))
     }

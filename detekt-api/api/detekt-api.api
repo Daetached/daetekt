@@ -286,6 +286,7 @@ public abstract interface class dev/detekt/api/SetupContext {
 	public abstract fun getConfigUris ()Ljava/util/Collection;
 	public abstract fun getErrorChannel ()Ljava/lang/Appendable;
 	public abstract fun getOutputChannel ()Ljava/lang/Appendable;
+	public fun getPluginProperties ()Ljava/util/Map;
 }
 
 public final class dev/detekt/api/Severity : java/lang/Enum {

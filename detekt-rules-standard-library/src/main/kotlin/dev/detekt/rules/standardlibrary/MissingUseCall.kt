@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.rules.standardlibrary
 
 import com.intellij.psi.PsiElement
@@ -8,12 +10,14 @@ import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
 import dev.detekt.api.config
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
 import org.jetbrains.kotlin.analysis.api.expressions.expressionType
 import org.jetbrains.kotlin.analysis.api.expressions.returnType
-import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.function
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbol
@@ -46,6 +50,7 @@ import org.jetbrains.kotlin.psi.psiUtil.getParentOfType
 import org.jetbrains.kotlin.psi.psiUtil.getParentOfTypes
 import org.jetbrains.kotlin.psi.psiUtil.parents
 import org.jetbrains.kotlin.psi.psiUtil.siblings
+import org.jetbrains.kotlin.resolution.KtResolvableCall
 
 /**
  * Prefer using the `use` function with `Closeable` or `AutoCloseable`. As `use` function ensures proper closure of
@@ -126,9 +131,10 @@ class MissingUseCall(config: Config) :
         val symbol = if (expr is KtObjectLiteralExpression) {
             expr.symbol
         } else {
-            KtPsiUtil.safeDeparenthesize(expr)
-                .resolveToCall()
-                ?.singleFunctionCallOrNull()
+            (KtPsiUtil.safeDeparenthesize(expr) as? KtResolvableCall)
+                ?.tryResolveCall()
+                ?.single
+                ?.function
                 ?.symbol
                 ?.returnType
                 ?.symbol
@@ -204,12 +210,12 @@ class MissingUseCall(config: Config) :
 
     context(_: KaSession)
     private fun KtQualifiedExpression.doesEndWithUse(): Boolean =
-        selectorExpression?.resolveToCall()?.singleFunctionCallOrNull()?.symbol?.callableId
+        (selectorExpression as? KtResolvableCall)?.tryResolveCall()?.single?.function?.symbol?.callableId
             ?.asSingleFqName() in useFqNames
 
     context(_: KaSession)
     private fun KtQualifiedExpression.isReceiverCallChain(): Boolean =
-        (receiverExpression as? KtQualifiedExpression)?.resolveToCall()?.singleFunctionCallOrNull() != null
+        (receiverExpression as? KtQualifiedExpression)?.tryResolveCall()?.single?.function != null
 
     context(_: KaSession)
     private fun isPropertyUsedWithUse(property: KtProperty): Boolean {

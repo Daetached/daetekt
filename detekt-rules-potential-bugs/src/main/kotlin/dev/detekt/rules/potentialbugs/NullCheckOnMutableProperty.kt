@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.rules.potentialbugs
 
 import dev.detekt.api.Config
@@ -8,9 +10,11 @@ import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
 import dev.detekt.psi.isNonNullCheck
 import dev.detekt.psi.isNullCheck
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
-import org.jetbrains.kotlin.analysis.api.resolution.singleVariableAccessCall
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
+import org.jetbrains.kotlin.analysis.api.resolution.variable
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.psi.KtBinaryExpression
@@ -24,6 +28,7 @@ import org.jetbrains.kotlin.psi.KtPrimaryConstructor
 import org.jetbrains.kotlin.psi.KtProperty
 import org.jetbrains.kotlin.psi.KtReferenceExpression
 import org.jetbrains.kotlin.psi.psiUtil.forEachDescendantOfType
+import org.jetbrains.kotlin.resolution.KtResolvableCall
 
 /**
  * Reports null-checks on mutable properties, as these properties' value can be
@@ -88,8 +93,9 @@ class NullCheckOnMutableProperty(config: Config) :
                         nonNullCondition.right as? KtNameReferenceExpression
                     } else {
                         nonNullCondition.left as? KtNameReferenceExpression
-                    }?.resolveToCall()
-                        ?.singleVariableAccessCall()
+                    }?.tryResolveCall()
+                        ?.single
+                        ?.variable
                         ?.symbol
                         ?.callableId
                         ?.asSingleFqName()
@@ -114,8 +120,9 @@ class NullCheckOnMutableProperty(config: Config) :
             if (candidateProperties.isEmpty()) return
             if (expression is KtNameReferenceExpression && expression.getReferencedName() !in mutableNames) return
             analyze(expression) {
-                expression.resolveToCall()
-                    ?.singleVariableAccessCall()
+                (expression as? KtResolvableCall)?.tryResolveCall()
+                    ?.single
+                    ?.variable
                     ?.symbol
                     ?.callableId
                     ?.asSingleFqName()

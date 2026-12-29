@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.rules.style
 
 import com.intellij.psi.tree.IElementType
@@ -15,12 +17,13 @@ import dev.detekt.psi.isNullable
 import dev.detekt.psi.isOpen
 import dev.detekt.psi.isOverride
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
 import org.jetbrains.kotlin.analysis.api.expressions.expressionType
+import org.jetbrains.kotlin.analysis.api.resolution.function
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulCall
-import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
-import org.jetbrains.kotlin.analysis.api.resolution.singleVariableAccessCall
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
+import org.jetbrains.kotlin.analysis.api.resolution.variable
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.types.KaTypeParameterType
 import org.jetbrains.kotlin.analysis.api.types.isMarkedNullable
@@ -62,6 +65,7 @@ import org.jetbrains.kotlin.psi.psiUtil.containingClass
 import org.jetbrains.kotlin.psi.psiUtil.forEachDescendantOfType
 import org.jetbrains.kotlin.psi.psiUtil.isFirstStatement
 import org.jetbrains.kotlin.psi.psiUtil.isPrivate
+import org.jetbrains.kotlin.resolution.KtResolvableCall
 
 /**
  * This rule inspects variables marked as nullable and reports which could be
@@ -398,8 +402,9 @@ class CanBeNonNullable(config: Config) :
 
         private fun KtDotQualifiedExpression.isExtensionForNullable(): Boolean =
             analyze(this) {
-                resolveToCall()
-                    ?.singleFunctionCallOrNull()
+                tryResolveCall()
+                    ?.single
+                    ?.function
                     ?.symbol
                     ?.receiverParameter
                     ?.returnType
@@ -411,7 +416,7 @@ class CanBeNonNullable(config: Config) :
             val name = reference.getReferencedName()
             if (nullableParams.keys.none { it.name == name }) return null
             val declaration = analyze(reference) {
-                reference.resolveToCall()?.singleVariableAccessCall()?.symbol?.psi
+                (reference as? KtResolvableCall)?.tryResolveCall()?.single?.variable?.symbol?.psi
             }
             return (declaration as? KtParameter)?.let(nullableParams::get)
         }
@@ -463,8 +468,9 @@ class CanBeNonNullable(config: Config) :
                     ?.takeIf(::mayAssignCandidate)
                     ?.let {
                         analyze(it) {
-                            it.resolveToCall()
-                                ?.singleVariableAccessCall()
+                            (it as? KtResolvableCall)?.tryResolveCall()
+                                ?.single
+                                ?.variable
                                 ?.symbol
                                 ?.psi as? KtProperty
                         }

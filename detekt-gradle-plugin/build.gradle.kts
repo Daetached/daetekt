@@ -24,7 +24,7 @@ plugins {
     id("com.github.gmazzo.buildconfig") version "6.1.2"
 }
 
-group = "io.github.davidarthurcole.daetekt"
+group = "me.daecole.daetekt"
 version = Versions.currentOrSnapshot()
 
 val jvmTarget = 8
@@ -210,10 +210,10 @@ dependencies {
 }
 
 gradlePlugin {
-    website = "https://github.com/DavidArthurCole/daetekt"
-    vcsUrl = "https://github.com/DavidArthurCole/daetekt"
+    website = "https://github.com/Daetached/daetekt"
+    vcsUrl = "https://github.com/Daetached/daetekt"
     plugins {
-        register("io.github.davidarthurcole.daetekt.base") {
+        register("me.daecole.daetekt.base") {
             displayName = "daetekt - Base Plugin"
             description = "Static code analysis for Kotlin - Base Plugin"
             implementationClass = "dev.detekt.gradle.plugin.DetektBasePlugin"
@@ -221,7 +221,7 @@ gradlePlugin {
                 features.configurationCache = true
             }
         }
-        register("io.github.davidarthurcole.daetekt") {
+        register("me.daecole.daetekt") {
             displayName = "daetekt"
             description = "Static code analysis for Kotlin"
             implementationClass = "dev.detekt.gradle.plugin.DetektPlugin"

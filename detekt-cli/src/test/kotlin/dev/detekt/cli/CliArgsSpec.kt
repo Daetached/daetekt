@@ -559,6 +559,20 @@ internal class CliArgsSpec {
         }
 
         @Test
+        fun `plugin properties reach the spec`() {
+            val spec = parseArguments(arrayOf("--plugin-property", "a=1", "--plugin-property", "b=x=y")).toSpec()
+
+            assertThat(spec.extensionsSpec.pluginProperties).isEqualTo(mapOf("a" to "1", "b" to "x=y"))
+        }
+
+        @Test
+        fun `fails for a plugin property without a value`() {
+            assertThatExceptionOfType(HandledArgumentViolation::class.java)
+                .isThrownBy { parseArguments(arrayOf("--plugin-property", "a")) }
+                .withMessageContaining("must be written as key=value")
+        }
+
+        @Test
         fun `the classpath is validated by default`() {
             val spec = parseArguments(emptyArray()).toSpec()
 

@@ -65,6 +65,7 @@ internal fun CliArgs.createSpec(output: Appendable, error: Appendable): Processi
 
         extensions {
             fromPaths { args.plugins }
+            pluginProperties = args.pluginProperties
         }
 
         reports {

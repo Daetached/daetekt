@@ -22,7 +22,7 @@ class DetektBasePluginSpec {
             buildFileName = "build.gradle.kts",
             mainBuildFileContent = """
                 plugins {
-                    id("io.github.davidarthurcole.daetekt")
+                    id("me.daecole.daetekt")
                     kotlin("jvm")
                 }
                 
@@ -55,7 +55,7 @@ class DetektBasePluginSpec {
             buildFileName = "build.gradle.kts",
             mainBuildFileContent = """
                 plugins {
-                    id("io.github.davidarthurcole.daetekt")
+                    id("me.daecole.daetekt")
                     id("com.android.library")
                     kotlin("android")
                 }
@@ -103,7 +103,7 @@ class DetektBasePluginSpec {
             mainBuildFileContent = """
                 plugins {
                     id("com.android.application")
-                    id("io.github.davidarthurcole.daetekt")
+                    id("me.daecole.daetekt")
                 }
 
                 repositories {
@@ -145,7 +145,7 @@ class DetektBasePluginSpec {
             buildFileName = "build.gradle.kts",
             mainBuildFileContent = """
                 plugins {
-                    id("io.github.davidarthurcole.daetekt")
+                    id("me.daecole.daetekt")
                     kotlin("jvm") // This plugin has type KotlinBasePlugin
                 }
             
@@ -192,7 +192,7 @@ class DetektBasePluginSpec {
             buildFileName = "build.gradle.kts",
             mainBuildFileContent = """
                 plugins {
-                    id("io.github.davidarthurcole.daetekt")
+                    id("me.daecole.daetekt")
                     kotlin("multiplatform")
                     id("com.android.kotlin.multiplatform.library")
                 }

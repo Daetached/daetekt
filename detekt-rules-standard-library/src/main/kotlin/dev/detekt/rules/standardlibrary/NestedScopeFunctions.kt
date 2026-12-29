@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.rules.standardlibrary
 
 import dev.detekt.api.Config
@@ -9,10 +11,12 @@ import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
 import dev.detekt.api.config
 import dev.detekt.psi.FunctionMatcher
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
-import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.function
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.allOverriddenSymbols
@@ -123,7 +127,7 @@ class NestedScopeFunctions(config: Config) :
 
         context(_: KaSession)
         private fun KtCallExpression.callableSymbols() =
-            resolveToCall()?.singleFunctionCallOrNull()
+            tryResolveCall()?.single?.function
                 ?.takeIf { it.symbol.callableId?.callableName?.asString() in functionNames }
                 ?.let { sequenceOf(it.symbol) + (it.symbol as KaCallableSymbol).allOverriddenSymbols }
 

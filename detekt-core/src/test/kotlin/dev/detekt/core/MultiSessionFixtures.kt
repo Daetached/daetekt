@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.core
 
 import dev.detekt.api.Config
@@ -18,9 +20,11 @@ import dev.detekt.tooling.api.AnalysisMode
 import dev.detekt.tooling.api.AnalysisResult
 import dev.detekt.tooling.api.spec.ProcessingSpec
 import dev.detekt.tooling.api.spec.RulesSpec
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
-import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
+import org.jetbrains.kotlin.analysis.api.resolution.function
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.psi.KtCallExpression
 import java.io.File
@@ -74,7 +78,7 @@ internal class ResolvedCallRule(config: Config) :
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
         val callee = analyze(expression) {
-            expression.resolveToCall()?.singleFunctionCallOrNull()?.symbol?.callableId?.asSingleFqName()?.asString()
+            expression.tryResolveCall()?.single?.function?.symbol?.callableId?.asSingleFqName()?.asString()
         }
         report(Finding(Entity.from(expression), "resolved=$callee"))
     }

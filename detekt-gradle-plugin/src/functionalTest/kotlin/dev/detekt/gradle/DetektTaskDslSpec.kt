@@ -400,6 +400,9 @@ class DetektTaskDslSpec {
                 buildUponDefaultConfig = true
                 ignoreFailures = true
             }
+            tasks.named<dev.detekt.gradle.Detekt>("detekt") {
+                pluginProperties.put("example.file", "progress.txt")
+            }
         """.trimIndent()
 
         private val gradleRunner = builder.withDetektConfig(config).build()
@@ -413,6 +416,11 @@ class DetektTaskDslSpec {
         @Test
         fun `passes the analysis session count`() {
             assertThat(result.output).contains("--analysis-sessions 4")
+        }
+
+        @Test
+        fun `passes plugin properties`() {
+            assertThat(result.output).contains("--plugin-property example.file=progress.txt")
         }
 
         @Test
@@ -549,7 +557,7 @@ class DetektTaskDslSpec {
 
         @Test
         fun `adds the custom detekt version to the dependencies`() {
-            assertThat(result.output).contains("io.github.davidarthurcole.daetekt:detekt-cli:$customVersion")
+            assertThat(result.output).contains("me.daecole.daetekt:detekt-cli:$customVersion")
         }
     }
 

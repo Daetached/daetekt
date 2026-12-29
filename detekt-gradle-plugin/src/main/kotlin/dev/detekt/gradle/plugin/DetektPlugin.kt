@@ -135,7 +135,7 @@ class DetektPlugin : Plugin<Project> {
             configuration.defaultDependencies { dependencySet ->
                 val version = extension.toolVersion.get()
                 dependencySet.add(
-                    project.dependencies.create("io.github.davidarthurcole.daetekt:detekt-cli:$version")
+                    project.dependencies.create("me.daecole.daetekt:detekt-cli:$version")
                 )
             }
 

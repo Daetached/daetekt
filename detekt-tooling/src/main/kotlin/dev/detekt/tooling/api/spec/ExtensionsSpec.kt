@@ -16,6 +16,9 @@ interface ExtensionsSpec {
      */
     val disabledExtensions: Set<ExtensionId>
 
+    val pluginProperties: Map<String, String>
+        get() = emptyMap()
+
     interface Plugins {
 
         /**

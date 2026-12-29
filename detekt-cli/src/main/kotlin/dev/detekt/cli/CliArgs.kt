@@ -120,6 +120,18 @@ class CliArgs : CoreCliktCommand(name = "detekt") {
         .path(mustExist = true, canBeFile = true, canBeDir = true)
         .splitBatch(pathSeparator)
 
+    private val pluginPropertyPairs: List<Pair<String, String>> by option(
+        "--plugin-property",
+        help = "A value for a plugin, written as key=value. Can be used more than once. " +
+            "Extensions of the plugin read it from their setup context.",
+    )
+        .convert {
+            val key = it.substringBefore("=", "")
+            if (key.isBlank()) fail("Plugin property $it must be written as key=value.")
+            key to it.substringAfter("=")
+        }
+        .multiple()
+
     val parallel: Boolean by option(
         "--parallel",
         help = "Enables parallel compilation and analysis of source files. " +
@@ -303,6 +315,9 @@ class CliArgs : CoreCliktCommand(name = "detekt") {
         name = "freeCompilerArgs",
         help = "Options to pass to the Kotlin compiler.",
     ).multiple()
+
+    val pluginProperties: Map<String, String>
+        get() = pluginPropertyPairs.toMap()
 
     val failurePolicy: RulesSpec.FailurePolicy
         get() {

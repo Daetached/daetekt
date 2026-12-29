@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.rules.style
 
 import dev.detekt.api.Config
@@ -11,18 +13,12 @@ import dev.detekt.api.valuesWithReason
 import dev.detekt.psi.FunctionMatcher
 import dev.detekt.psi.FunctionMatcher.Companion.fromFunctionSignature
 import dev.detekt.psi.getCalleeExpressionIfAny
-import org.jetbrains.kotlin.K1Deprecation
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
-import org.jetbrains.kotlin.analysis.api.resolution.KaCall
-import org.jetbrains.kotlin.analysis.api.resolution.KaCallableMemberCall
 import org.jetbrains.kotlin.analysis.api.resolution.KaCompoundAccessCall
-import org.jetbrains.kotlin.analysis.api.resolution.KaCompoundArrayAccessCall
-import org.jetbrains.kotlin.analysis.api.resolution.KaCompoundVariableAccessCall
-import org.jetbrains.kotlin.analysis.api.resolution.KaDelegatedPropertyCall
-import org.jetbrains.kotlin.analysis.api.resolution.KaForLoopCall
-import org.jetbrains.kotlin.analysis.api.resolution.successfulCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.KaSimpleCall
+import org.jetbrains.kotlin.analysis.api.resolution.KaSimpleOrMultiCall
+import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulCall
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
@@ -40,7 +36,7 @@ import org.jetbrains.kotlin.psi.KtOperationReferenceExpression
 import org.jetbrains.kotlin.psi.KtPostfixExpression
 import org.jetbrains.kotlin.psi.KtPrefixExpression
 import org.jetbrains.kotlin.psi.psiUtil.isDotSelector
-import org.jetbrains.kotlin.resolve.calls.util.asCallableReferenceExpression
+import org.jetbrains.kotlin.resolution.KtResolvableCall
 
 /**
  * Reports all method or constructor invocations that are forbidden.
@@ -121,14 +117,13 @@ class ForbiddenMethodCall(config: Config) :
 
     private fun check(expression: KtExpression) {
         analyze(expression) {
-            @OptIn(K1Deprecation::class)
-            val call = expression.resolveToCall()
-                ?: expression.asCallableReferenceExpression()?.resolveToCall()
+            val callableReference = expression as? KtCallableReferenceExpression
+                ?: (expression.parent as? KtCallableReferenceExpression)?.takeIf { it.callableReference == expression }
+            val call = (expression as? KtResolvableCall)?.resolveSuccessfulCall()
+                ?: callableReference?.resolveSuccessfulCall()
                 ?: return
 
-            val successfulCall = call.successfulCallOrNull<KaCall>() ?: return
-
-            getCallInfos(successfulCall, expression).forEach { (expressionPropertySymbol, symbol) ->
+            getCallInfos(call, expression).forEach { (expressionPropertySymbol, symbol) ->
                 symbol ?: return@forEach
                 val forbiddenMethod = methods.find { method ->
                     method.value.match(expressionPropertySymbol, symbol)
@@ -148,41 +143,27 @@ class ForbiddenMethodCall(config: Config) :
     @OptIn(KaExperimentalApi::class)
     context(_: KaSession)
     private fun getCallInfos(
-        kaCall: KaCall,
+        kaCall: KaSimpleOrMultiCall,
         expression: KtExpression,
     ): Sequence<Pair<KaPropertySymbol?, KaCallableSymbol?>> =
-        sequence {
-            val symbols = when (kaCall) {
-                is KaCallableMemberCall<*, *> -> {
-                    val expressionSymbol = kaCall.partiallyAppliedSymbol.symbol
-                    if (!mayBeForbidden(expressionSymbol)) return@sequence
-                    sequenceOf(expressionSymbol).plus(expressionSymbol.allOverriddenSymbols).map {
-                        if (
-                            it is KaPropertySymbol &&
-                            it.isGetterOrSetter() &&
-                            expression !is KtOperationReferenceExpression
-                        ) {
-                            it to getPropertyAccessorSymbol(it, expression)
-                        } else {
-                            null to it
-                        }
-                    }
+        if (kaCall is KaSimpleCall<*, *>) {
+            val expressionSymbol: KaCallableSymbol = kaCall.symbol
+            if (!mayBeForbidden(expressionSymbol)) return emptySequence()
+            sequenceOf(expressionSymbol).plus(expressionSymbol.allOverriddenSymbols).map {
+                if (
+                    it is KaPropertySymbol &&
+                    it.isGetterOrSetter() &&
+                    expression !is KtOperationReferenceExpression
+                ) {
+                    it to getPropertyAccessorSymbol(it, expression)
+                } else {
+                    null to it
                 }
-
-                is KaCompoundAccessCall -> sequenceOf(
-                    null to kaCall.compoundOperation.operationCall.symbol
-                )
-
-                is KaCompoundArrayAccessCall -> null
-
-                is KaCompoundVariableAccessCall -> null
-
-                is KaDelegatedPropertyCall -> null
-
-                is KaForLoopCall -> null
-            } ?: return@sequence
-
-            yieldAll(symbols)
+            }
+        } else if (kaCall is KaCompoundAccessCall) {
+            sequenceOf(null to kaCall.compoundOperation.operationCall.symbol)
+        } else {
+            emptySequence()
         }
 
     private fun mayBeForbidden(symbol: KaCallableSymbol): Boolean {

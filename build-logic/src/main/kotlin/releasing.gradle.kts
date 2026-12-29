@@ -36,7 +36,7 @@ tasks.register<GithubReleaseTask>("githubRelease") {
     description = "Creates the GitHub release"
 
     token.set(providers.gradleProperty("github.token"))
-    owner.set("DavidArthurCole")
+    owner.set("Daetached")
     repositoryName.set("daetekt")
     tagName.set(releaseTag)
     releaseName.set(releaseTag)

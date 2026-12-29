@@ -29,6 +29,7 @@ import dev.detekt.gradle.invoke.MultiPlatformEnabledArgument
 import dev.detekt.gradle.invoke.NoJdkArgument
 import dev.detekt.gradle.invoke.OptInArguments
 import dev.detekt.gradle.invoke.ParallelArgument
+import dev.detekt.gradle.invoke.PluginPropertiesArgument
 import dev.detekt.gradle.invoke.ValidateClasspathArgument
 import dev.detekt.gradle.plugin.isWorkerApiEnabled
 import org.gradle.api.Action
@@ -38,6 +39,7 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileTree
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.CacheableTask
@@ -83,6 +85,9 @@ abstract class DetektCreateBaselineTask @Inject constructor(
 
     @get:Classpath
     abstract val pluginClasspath: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val pluginProperties: MapProperty<String, String>
 
     @get:Classpath
     @get:Optional
@@ -188,6 +193,7 @@ abstract class DetektCreateBaselineTask @Inject constructor(
             AutoCorrectArgument(autoCorrect.get()),
             AllRulesArgument(allRules.get()),
             BasePathArgument(basePath.orNull),
+            PluginPropertiesArgument(pluginProperties.get()),
             DisableDefaultRuleSetArgument(disableDefaultRuleSets.get()),
             FreeArgs(freeCompilerArgs.get()),
             OptInArguments(optIn.get()),

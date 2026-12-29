@@ -31,6 +31,19 @@ class AnalysisSessionsArgumentSpec {
     }
 
     @Test
+    fun `passes plugin properties sorted by name`() {
+        val argument = PluginPropertiesArgument(mapOf("b" to "x=y", "a" to "1"))
+
+        assertThat(argument.toArgument()).containsExactly("--plugin-property", "a=1", "--plugin-property", "b=x=y")
+        assertThat(PluginPropertiesArgument(emptyMap()).toArgument()).isEmpty()
+    }
+
+    @Test
+    fun `rejects a plugin property whose name contains the separator`() {
+        assertThatIllegalArgumentException().isThrownBy { PluginPropertiesArgument(mapOf("a=b" to "1")).toArgument() }
+    }
+
+    @Test
     fun `a boolean Gradle property accepts true and false only`() {
         assertThat(parseBoolean("detekt.property", " false ")).isFalse()
         assertThat(parseBoolean("detekt.property", "TRUE")).isTrue()

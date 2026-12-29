@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.rules.style
 
 import com.intellij.psi.PsiElement
@@ -14,18 +16,19 @@ import dev.detekt.api.config
 import dev.detekt.psi.isActual
 import dev.detekt.psi.isLateinit
 import dev.detekt.psi.isOverride
-import org.jetbrains.kotlin.K1Deprecation
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulSymbol
-import org.jetbrains.kotlin.analysis.api.resolution.singleVariableAccessCall
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
+import org.jetbrains.kotlin.analysis.api.resolution.variable
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.symbol
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtBinaryExpression
 import org.jetbrains.kotlin.psi.KtBlockExpression
+import org.jetbrains.kotlin.psi.KtDeclaration
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtIfExpression
@@ -35,6 +38,7 @@ import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtObjectDeclaration
 import org.jetbrains.kotlin.psi.KtObjectLiteralExpression
 import org.jetbrains.kotlin.psi.KtProperty
+import org.jetbrains.kotlin.psi.KtPsiUtil
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtReturnExpression
 import org.jetbrains.kotlin.psi.KtUnaryExpression
@@ -43,7 +47,8 @@ import org.jetbrains.kotlin.psi.psiUtil.containingClassOrObject
 import org.jetbrains.kotlin.psi.psiUtil.isObjectLiteral
 import org.jetbrains.kotlin.psi.psiUtil.isPrivate
 import org.jetbrains.kotlin.psi.psiUtil.lastBlockStatementOrThis
-import org.jetbrains.kotlin.util.containingNonLocalDeclaration
+import org.jetbrains.kotlin.psi.psiUtil.parents
+import org.jetbrains.kotlin.resolution.KtResolvableCall
 
 /**
  * Reports var declarations (both local variables and private class properties) that could be val,
@@ -111,7 +116,7 @@ class VarCouldBeVal(config: Config) :
             if (assignments.isNullOrEmpty()) return false
             val declarationSymbol = symbol
             return assignments.any { assignment ->
-                val assignedSymbol = assignment.resolveToCall()?.singleVariableAccessCall()?.symbol
+                val assignedSymbol = (assignment as? KtResolvableCall)?.tryResolveCall()?.single?.variable?.symbol
                 if (assignedSymbol != null) {
                     assignedSymbol == declarationSymbol
                 } else {
@@ -226,10 +231,11 @@ class VarCouldBeVal(config: Config) :
                 else -> {
                     // Check for whether property belongs to an anonymous object
                     // defined in a function.
-                    @OptIn(K1Deprecation::class)
                     containingClassOrObject
                         ?.takeIf { it.isObjectLiteral() }
-                        ?.containingNonLocalDeclaration() != null
+                        ?.parents
+                        ?.filterIsInstance<KtDeclaration>()
+                        ?.any { !KtPsiUtil.isLocal(it) } == true
                 }
             }
 
