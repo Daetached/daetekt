@@ -3,9 +3,15 @@ package dev.detekt.api
 import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiWhiteSpace
+import dev.detekt.api.internal.HandledKinds
+import dev.detekt.api.internal.SubtreeIndex
 import dev.detekt.test.utils.compileContentForTest
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.kotlin.psi.KtElement
+import org.jetbrains.kotlin.psi.KtExpression
+import org.jetbrains.kotlin.psi.KtImportDirective
+import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.KtReferenceExpression
 import org.jetbrains.kotlin.psi.KtTreeVisitorVoid
 import org.junit.jupiter.api.Test
 
@@ -118,5 +124,77 @@ class DetektVisitorSpec {
         )
 
         assertThat(actual).isNotEmpty().containsExactlyElementsOf(expected)
+    }
+
+    @Test
+    fun `a subtree index does not change what a visitor sees`() {
+        val visitors = listOf(
+            ::ReferenceRecorder,
+            ::ExpressionRecorder,
+            ::FunctionRecorder,
+            ::ImportRecorder,
+            ::CommentRecorder,
+        )
+
+        visitors.forEach { visitor ->
+            val expected = visitor().also { file.accept(it) }.seen
+            val actual = SubtreeIndex.use(file) { visitor().also { file.accept(it) }.seen }
+
+            assertThat(actual).isNotEmpty().containsExactlyElementsOf(expected)
+        }
+    }
+
+    @Test
+    fun `subtrees without a handled element are skipped`() {
+        val imports = checkNotNull(file.importList).node
+        val body = checkNotNull(file.declarations.first().lastChild).node
+
+        SubtreeIndex.use(file) {
+            val index = checkNotNull(SubtreeIndex.of(file))
+            val handled = HandledKinds[ImportRecorder::class.java]
+
+            assertThat(index.mayContain(imports, handled)).isTrue()
+            assertThat(index.mayContain(body, handled)).isFalse()
+            assertThat(index.mayContain(body, HandledKinds[FunctionRecorder::class.java])).isTrue()
+        }
+        assertThat(SubtreeIndex.of(file)).isNull()
+    }
+
+    private abstract class Recorder : DetektVisitor() {
+        val seen = mutableListOf<PsiElement>()
+    }
+
+    private class ReferenceRecorder : Recorder() {
+        override fun visitReferenceExpression(expression: KtReferenceExpression) {
+            seen += expression
+            super.visitReferenceExpression(expression)
+        }
+    }
+
+    private class ExpressionRecorder : Recorder() {
+        override fun visitExpression(expression: KtExpression) {
+            seen += expression
+            super.visitExpression(expression)
+        }
+    }
+
+    private class FunctionRecorder : Recorder() {
+        override fun visitNamedFunction(function: KtNamedFunction) {
+            seen += function
+            super.visitNamedFunction(function)
+        }
+    }
+
+    private class ImportRecorder : Recorder() {
+        override fun visitImportDirective(importDirective: KtImportDirective) {
+            seen += importDirective
+            super.visitImportDirective(importDirective)
+        }
+    }
+
+    private class CommentRecorder : Recorder() {
+        override fun visitComment(comment: PsiComment) {
+            seen += comment
+        }
     }
 }

@@ -13,6 +13,7 @@ class ExecutionSpecBuilder : Builder<ExecutionSpec> {
     var analysisSessions: Int = 1
     var profileOutput: Path? = null
     var validateClasspath: Boolean = true
+    var cacheFile: Path? = null
     override fun build(): ExecutionSpec {
         require(analysisSessions >= 1) { "analysisSessions must be at least 1 but was $analysisSessions." }
         return ExecutionModel(
@@ -22,6 +23,7 @@ class ExecutionSpecBuilder : Builder<ExecutionSpec> {
             analysisSessions,
             profileOutput,
             validateClasspath,
+            cacheFile,
         )
     }
 }
@@ -33,4 +35,5 @@ private data class ExecutionModel(
     override val analysisSessions: Int,
     override val profileOutput: Path?,
     override val validateClasspath: Boolean,
+    override val cacheFile: Path?,
 ) : ExecutionSpec

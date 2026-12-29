@@ -46,12 +46,19 @@ class ProcessingSettings private constructor(
         spec,
         config,
         monitor,
-        AnalysisSessions(spec, monitor.profiler),
+        AnalysisSessions(spec, monitor.profiler, monitor.progress),
     )
 
     internal fun openAnalysisSessions(count: Int): List<EnvironmentAware> = sessions.open(count)
 
+    internal fun shareAnalysisSession(): Boolean = sessions.primary.shareBetweenThreads()
+
+    internal fun holdAnalysisSessions() {
+        sessions.holdSessions()
+    }
+
     override fun close() {
+        monitor.progress.phase("CloseSettings")
         monitor.profiler.stage("CloseSettings") {
             closeQuietly(taskPool)
             sessions.close()

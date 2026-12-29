@@ -8,15 +8,21 @@ import dev.detekt.api.Entity
 import dev.detekt.api.FileProcessListener
 import dev.detekt.api.Finding
 import dev.detekt.api.Issue
+import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
+import dev.detekt.core.settings.currentSession
 import dev.detekt.test.utils.StringPrintStream
 import dev.detekt.tooling.api.AnalysisMode
 import dev.detekt.tooling.api.UnexpectedError
 import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.kotlin.analysis.api.KaImplementationDetail
+import org.jetbrains.kotlin.analysis.api.fir.utils.KaFirCacheCleaner
+import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.psi.KtFile
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.lang.ref.WeakReference
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -87,11 +93,11 @@ class MultiSessionAnalysisSpec {
     fun `sessions with their own source stubs report the same issues`(@TempDir dir: Path) {
         writeSharedCallFixture(dir, FILE_COUNT)
         writeRuleConfig(dir, "ResolvedCallRule")
-        val shared = runMultiSessionAnalysis(dir, SESSIONS, listOf(::ResolvedCallRule))
+        val shared = withSeparateSessions { runMultiSessionAnalysis(dir, SESSIONS, listOf(::ResolvedCallRule)) }
 
         System.setProperty(OWN_STUBS_PROPERTY, "true")
         val own = try {
-            runMultiSessionAnalysis(dir, SESSIONS, listOf(::ResolvedCallRule))
+            withSeparateSessions { runMultiSessionAnalysis(dir, SESSIONS, listOf(::ResolvedCallRule)) }
         } finally {
             System.clearProperty(OWN_STUBS_PROPERTY)
         }
@@ -103,12 +109,39 @@ class MultiSessionAnalysisSpec {
     }
 
     @Test
-    fun `every session runs on its own thread at the same time`(@TempDir dir: Path) {
+    fun `one analysis session serves every file despite cache cleanups and garbage collections`(@TempDir dir: Path) {
+        writeSharedCallFixture(dir, FILE_COUNT)
+        writeRuleConfig(dir, "SessionProbeRule")
+        val probe = SessionProbe()
+        val rule: (Config) -> Rule = { config -> SessionProbeRule(config, probe) }
+
+        val result = runMultiSessionAnalysis(dir, 1, listOf(rule))
+
+        assertThat(result.error).isNull()
+        assertThat(probe.reused).hasSize(FILE_COUNT).containsOnly(true)
+    }
+
+    @Test
+    fun `threads share one session and run at the same time`(@TempDir dir: Path) {
         writeSharedCallFixture(dir, FILE_COUNT)
         writeRuleConfig(dir, "ProjectProbeRule")
         val probe = ProjectProbe(SESSIONS)
 
         val result = runMultiSessionAnalysis(dir, SESSIONS, probeRule(probe))
+
+        assertThat(result.error).isNull()
+        assertThat(probe.overlapped).containsExactly(true)
+        assertThat(probe.projects()).hasSize(1)
+        assertThat(probe.threads()).hasSize(SESSIONS).allSatisfy { assertThat(it).startsWith("detekt-session-") }
+    }
+
+    @Test
+    fun `every separate session runs on its own thread at the same time`(@TempDir dir: Path) {
+        writeSharedCallFixture(dir, FILE_COUNT)
+        writeRuleConfig(dir, "ProjectProbeRule")
+        val probe = ProjectProbe(SESSIONS)
+
+        val result = withSeparateSessions { runMultiSessionAnalysis(dir, SESSIONS, probeRule(probe)) }
 
         assertThat(result.error).isNull()
         assertThat(probe.overlapped).containsExactly(true)
@@ -279,6 +312,30 @@ internal class ProjectProbe(parties: Int) {
 
 internal class ProjectProbeRule(config: Config, private val probe: ProjectProbe) :
     Rule(config, "Records the project of every visited file.") {
+
+    override fun visitKtFile(file: KtFile) {
+        probe.visit(file)
+    }
+}
+
+internal class SessionProbe {
+    val reused = mutableListOf<Boolean>()
+    private var previous: WeakReference<Any>? = null
+
+    @Suppress("ExplicitGarbageCollectionCall")
+    @OptIn(KaImplementationDetail::class)
+    fun visit(file: KtFile) {
+        KaFirCacheCleaner.getInstance(file.project).scheduleCleanup()
+        System.gc()
+        val current = analyze(file) { currentSession() }
+        previous?.let { reused += it.get() === current }
+        previous = WeakReference(current)
+    }
+}
+
+internal class SessionProbeRule(config: Config, private val probe: SessionProbe) :
+    Rule(config, "Records whether the analysis session of the previous file is still alive."),
+    RequiresAnalysisApi {
 
     override fun visitKtFile(file: KtFile) {
         probe.visit(file)

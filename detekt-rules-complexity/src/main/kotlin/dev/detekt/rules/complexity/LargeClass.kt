@@ -11,7 +11,6 @@ import dev.detekt.api.config
 import dev.detekt.metrics.linesOfCode
 import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtFile
-import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
 import java.util.IdentityHashMap
 
 /**
@@ -32,11 +31,9 @@ class LargeClass(config: Config) :
     private val allowedLines: Int by config(defaultValue = 600)
 
     private val classToLinesCache = IdentityHashMap<KtClassOrObject, Int>()
-    private val nestedClassTracking = IdentityHashMap<KtClassOrObject, HashSet<KtClassOrObject>>()
 
     override fun preVisit(root: KtFile) {
         classToLinesCache.clear()
-        nestedClassTracking.clear()
     }
 
     override fun postVisit(root: KtFile) {
@@ -55,8 +52,6 @@ class LargeClass(config: Config) :
     override fun visitClassOrObject(classOrObject: KtClassOrObject) {
         val lines = classOrObject.linesOfCode()
         classToLinesCache[classOrObject] = lines
-        classOrObject.getStrictParentOfType<KtClassOrObject>()
-            ?.let { nestedClassTracking.getOrPut(it) { HashSet() }.add(classOrObject) }
         super.visitClassOrObject(classOrObject)
 
         PsiTreeUtil.findChildrenOfType(classOrObject, KtClassOrObject::class.java)

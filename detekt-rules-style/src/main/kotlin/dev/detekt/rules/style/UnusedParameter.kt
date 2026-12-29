@@ -71,11 +71,11 @@ class UnusedParameter(config: Config) :
         val declarations = ParameterDeclarationVisitor(allowedNames)
         root.accept(declarations)
         if (declarations.candidates.isEmpty()) return
-        val usages = ParameterUsageVisitor(declarations.candidates.mapTo(HashSet()) { it.nameAsSafeName.identifier })
+        val usages = ParameterUsageVisitor(declarations.candidates)
         root.accept(usages)
 
         declarations.candidates
-            .filterNot { it in usages.usedParameters }
+            .filter(usages::isUnused)
             .forEach {
                 report(Finding(Entity.atName(it), "Function parameter `${it.nameAsSafeName.identifier}` is unused."))
             }
@@ -154,9 +154,16 @@ private class ParameterDeclarationVisitor(private val allowedNames: Regex) : Det
             isProtected()
 }
 
-private class ParameterUsageVisitor(private val candidateNames: Set<String>) : DetektVisitor() {
+private class ParameterUsageVisitor(candidates: Set<KtParameter>) : DetektVisitor() {
 
-    val usedParameters: MutableSet<PsiElement> = mutableSetOf()
+    private val unusedByName = HashMap<String, MutableSet<PsiElement>>()
+
+    init {
+        candidates.forEach { unusedByName.getOrPut(it.nameAsSafeName.identifier) { HashSet() }.add(it) }
+    }
+
+    fun isUnused(parameter: KtParameter): Boolean =
+        parameter in unusedByName[parameter.nameAsSafeName.identifier].orEmpty()
 
     override fun visitReferenceExpression(expression: KtReferenceExpression) {
         super.visitReferenceExpression(expression)
@@ -164,12 +171,13 @@ private class ParameterUsageVisitor(private val candidateNames: Set<String>) : D
         if (expression !is KtNameReferenceExpression) return
         // `foo(bar = 1)` names the callee's parameter, it does not read it.
         if (expression.parent is KtValueArgumentName) return
-        if (expression.getReferencedName() !in candidateNames) return
+        val unused = unusedByName[expression.getReferencedName()]
+        if (unused.isNullOrEmpty()) return
 
         analyze(expression) {
             @OptIn(KaExperimentalApi::class)
             val symbol = expression.resolveSuccessfulSymbol() as? KaValueParameterSymbol ?: return
-            symbol.psi?.let { usedParameters.add(it) }
+            symbol.psi?.let { unused.remove(it) }
         }
     }
 }

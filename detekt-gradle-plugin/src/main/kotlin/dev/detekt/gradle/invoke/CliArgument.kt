@@ -15,6 +15,7 @@ private const val BASELINE_PARAMETER = "--baseline"
 private const val PARALLEL_PARAMETER = "--parallel"
 private const val ANALYSIS_SESSIONS_PARAMETER = "--analysis-sessions"
 private const val PROFILE_PARAMETER = "--profile"
+private const val CACHE_PARAMETER = "--cache"
 private const val SKIP_CLASSPATH_VALIDATION_PARAMETER = "--skip-classpath-validation"
 private const val DISABLE_DEFAULT_RULESETS_PARAMETER = "--disable-default-rulesets"
 private const val BUILD_UPON_DEFAULT_CONFIG_PARAMETER = "--build-upon-default-config"
@@ -167,13 +168,12 @@ internal data class AnalysisSessionsArgument(val count: Int) : CliArgument {
 internal data class ValidateClasspathArgument(val validate: Boolean) :
     BoolCliArgument(!validate, SKIP_CLASSPATH_VALIDATION_PARAMETER)
 
-internal class ProfileRun(val sessions: Int?, val output: File) {
-    fun applyTo(arguments: List<String>): List<String> {
-        val index = if (sessions == null) -1 else arguments.indexOf(ANALYSIS_SESSIONS_PARAMETER)
-        val kept = arguments.filterIndexed { position, _ -> index < 0 || (position != index && position != index + 1) }
-        val sessionArguments = sessions?.let { listOf(ANALYSIS_SESSIONS_PARAMETER, it.toString()) }.orEmpty()
-        return sessionArguments + listOf(PROFILE_PARAMETER, output.absolutePath) + kept
-    }
+internal data class CacheArgument(val file: File?) : CliArgument {
+    override fun toArgument(): List<String> = file?.let { listOf(CACHE_PARAMETER, it.absolutePath) }.orEmpty()
+}
+
+internal data class ProfileArgument(val file: File?) : CliArgument {
+    override fun toArgument(): List<String> = file?.let { listOf(PROFILE_PARAMETER, it.absolutePath) }.orEmpty()
 }
 
 internal data class DisableDefaultRuleSetArgument(override val value: Boolean) :

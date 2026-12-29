@@ -1,9 +1,13 @@
 package dev.detekt.core.settings
 
+import com.intellij.lang.ASTNode
 import com.intellij.psi.impl.source.PsiFileImpl
+import dev.detekt.core.util.Profiler
 import org.jetbrains.kotlin.psi.KtFile
 import java.lang.reflect.Field
 import java.lang.reflect.Method
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 internal class TreeReferences {
@@ -23,8 +27,6 @@ internal class TreeReferences {
         null
     }
 
-    private val bound = AtomicInteger()
-
     @Volatile
     private var usable = System.getProperty(DISABLED_PROPERTY) != "true"
 
@@ -36,22 +38,41 @@ internal class TreeReferences {
         try {
             val current = field.get(file)
             val strong = current?.let { method.invoke(it) }
-            if (strong != null && strong !== current) {
-                field.set(file, strong)
-                bound.incrementAndGet()
-            }
+            if (strong != null && strong !== current) field.set(file, strong)
         } catch (_: ReflectiveOperationException) {
             usable = false
         }
     }
 
-    fun summary(): String =
-        when {
-            trees == null || strongReferences == null -> "unavailable, the IntelliJ members were not found"
-            System.getProperty(DISABLED_PROPERTY) == "true" -> "off by $DISABLED_PROPERTY"
-            !usable -> "stopped after a failure, ${bound.get()} files bound"
-            else -> "${bound.get()} files bound"
+    fun bind(files: List<KtFile>, threads: Int, profiler: Profiler) {
+        val next = AtomicInteger()
+        val worker = Callable {
+            profiler.worker { generateSequence { files.getOrNull(next.getAndIncrement()) }.forEach(::parse) }
         }
+        if (threads <= 1) {
+            worker.call()
+            return
+        }
+        val pool = Executors.newFixedThreadPool(threads) { Thread(it, "detekt-parse").apply { isDaemon = true } }
+        try {
+            pool.invokeAll(List(threads) { worker }).forEach { it.get() }
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    private fun parse(file: KtFile) {
+        bind(file)
+        parseBodies(file.node)
+    }
+
+    private fun parseBodies(node: ASTNode) {
+        var child = node.firstChildNode
+        while (child != null) {
+            parseBodies(child)
+            child = child.treeNext
+        }
+    }
 
     private companion object {
         const val DISABLED_PROPERTY = "detekt.spineTreeReferences"

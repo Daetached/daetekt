@@ -8,7 +8,7 @@ import dev.detekt.core.tooling.AnalysisFacade
 import dev.detekt.core.tooling.Lifecycle
 import dev.detekt.core.writeRuleConfig
 import dev.detekt.core.writeSharedCallFixture
-import dev.detekt.test.utils.NullPrintStream
+import dev.detekt.test.utils.StringPrintStream
 import dev.detekt.tooling.api.AnalysisMode
 import dev.detekt.tooling.api.spec.ProcessingSpec
 import dev.detekt.tooling.api.spec.RulesSpec
@@ -22,46 +22,19 @@ import kotlin.io.path.readText
 class ProfilerSpec {
 
     @Test
-    fun `a disabled profiler runs the blocks and records nothing`() {
-        val profiler = Profiler(false)
+    fun `a disabled profiler only runs the blocks`() {
+        val profiler = Profiler.disabled
 
-        val value = profiler.stage("Stage") { profiler.span("category", "name") { 1 } }
-        val worked = profiler.worker("pass", 1) { stats -> stats.files++ }
-
-        assertThat(value).isEqualTo(1)
-        assertThat(worked).isZero()
-        assertThat(profiler.stageSamples).isEmpty()
-        assertThat(profiler.workerSamples).isEmpty()
+        assertThat(profiler.stage("Stage") { profiler.worker { profiler.rule("rule") { 1 } } }).isEqualTo(1)
+        assertThat(profiler.report()).isNull()
     }
 
     @Test
-    fun `spans stages workers and files reach the rendered profile`() {
-        val profiler = Profiler(true)
-
-        profiler.stage("Analyzer") {
-            profiler.worker("analyze", 2) { stats ->
-                profiler.file("analyze", "/src/A.kt", 100, 2) { stats.files++ }
-                profiler.span("rule", "style:Slow", "A.kt") { Thread.sleep(2) }
-                profiler.span("rule", "style:Fast", "A.kt") { }
-            }
-        }
-        val rendered = profiler.render(emptyList())
-
-        assertThat(rendered)
-            .startsWith("# detekt profile")
-            .contains("<!-- summary: sessions=1;files=0;total s=")
-            .contains("## Stages", "| Analyzer |")
-            .contains("## Workers", "| analyze | 2 |")
-            .contains("## Slowest files in pass analyze", "| /src/A.kt | 2 | 100 |")
-            .contains("| style:Slow |", "| style:Fast |")
-        assertThat(rendered.indexOf("style:Slow")).isLessThan(rendered.indexOf("style:Fast"))
-    }
-
-    @Test
-    fun `a run with a profile output writes the profile for every session`(@TempDir dir: Path) {
+    fun `a profiled run says where time and memory go and leaves no heap dump behind`(@TempDir dir: Path) {
         writeSharedCallFixture(dir, FILE_COUNT)
         writeRuleConfig(dir, "ResolvedCallRule")
         val profile = dir.resolve("out/profile.md")
+        val console = StringPrintStream()
         val spec = ProcessingSpec {
             project {
                 basePath = dir
@@ -74,12 +47,9 @@ class ProfilerSpec {
                 configPaths = listOf(dir.resolve("config.yml"))
             }
             rules { failurePolicy = RulesSpec.FailurePolicy.NeverFail }
-            logging {
-                outputChannel = NullPrintStream()
-                errorChannel = NullPrintStream()
-            }
+            logging { outputChannel = console }
             execution {
-                analysisSessions = SESSIONS
+                analysisSessions = 2
                 profileOutput = profile
             }
         }
@@ -94,16 +64,17 @@ class ProfilerSpec {
         }
 
         assertThat(result.error).isNull()
-        assertThat(profile.exists()).isTrue()
         assertThat(profile.readText())
-            .contains("sessions=$SESSIONS;files=${FILE_COUNT + 1};")
-            .contains("| validate |", "| analyze |")
-            .contains("| $MULTI_SESSION_RULE_SET:ResolvedCallRule |")
-            .contains("| CloseSettings |", "| OutputReports |")
+            .contains("${FILE_COUNT + 1} files on 2 threads, $FILE_COUNT issues before the baseline, checksum ")
+            .contains("| Analyzer |", "| CloseSettings |", "| $MULTI_SESSION_RULE_SET:ResolvedCallRule |")
+            .contains("## Memory held, by part", "| syntax trees |")
+            .contains("detekt threads were alive for ")
+        assertThat(console.toString()).contains(" MB held at the end of the analysis")
+        assertThat(dir.resolve("out/profile.jfr").exists()).isTrue()
+        assertThat(dir.resolve("out/profile.hprof").exists()).isFalse()
     }
 
     private companion object {
         const val FILE_COUNT = 8
-        const val SESSIONS = 3
     }
 }

@@ -50,7 +50,9 @@ import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtExpressionWithLabel
 import org.jetbrains.kotlin.psi.KtFunctionLiteral
 import org.jetbrains.kotlin.psi.KtLambdaExpression
+import org.jetbrains.kotlin.psi.KtProperty
 import org.jetbrains.kotlin.psi.KtPsiUtil
+import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtReturnExpression
 import org.jetbrains.kotlin.psi.KtValueArgument
 import org.jetbrains.kotlin.psi.psiUtil.getQualifiedExpressionForSelectorOrThis
@@ -145,6 +147,7 @@ class IgnoredReturnValue(config: Config) :
     @Suppress("ComplexCondition", "ReturnCount")
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
+        if (expression.isPlainlyUsed()) return
 
         analyze(expression) {
             val functionCall = expression.tryResolveCall()?.single?.function ?: return
@@ -194,6 +197,7 @@ class IgnoredReturnValue(config: Config) :
 
     @Suppress("ReturnCount")
     private fun reportIfOperatorResultIgnored(expression: KtExpression, operator: String) {
+        if (expression.isPlainlyUsed()) return
         analyze(expression) {
             val functionCall = (expression as? KtResolvableCall)?.tryResolveCall()?.single?.function
             if (expression is KtArrayAccessExpression) {
@@ -322,6 +326,23 @@ private val alwaysCheckedOperators = TokenSet.create(
     KtTokens.IN_KEYWORD,
     KtTokens.NOT_IN,
 )
+
+private fun KtExpression.isPlainlyUsed(): Boolean {
+    var used: KtExpression = this
+    var parent = used.parent
+    while (parent is KtQualifiedExpression && parent.selectorExpression == used) {
+        used = parent
+        parent = used.parent
+    }
+    val usedByParent = when (parent) {
+        is KtValueArgument -> parent.getArgumentExpression() == used
+        is KtQualifiedExpression -> parent.receiverExpression == used
+        is KtBinaryExpression -> parent.left == used || parent.right == used
+        is KtProperty -> parent.initializer == used
+        else -> false
+    }
+    return usedByParent && getStrictParentOfType<KtReturnExpression>() == null
+}
 
 context(_: KaSession)
 private fun KaType.isUnitOrNothing(): Boolean =

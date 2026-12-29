@@ -1,11 +1,13 @@
 package dev.detekt.core.settings
 
 import dev.detekt.core.util.Profiler
+import dev.detekt.core.util.ProgressFile
 import dev.detekt.tooling.api.AnalysisMode
 import dev.detekt.tooling.api.spec.ProcessingSpec
 import org.jetbrains.kotlin.cli.common.config.kotlinSourceRoots
 import org.jetbrains.kotlin.cli.jvm.config.jvmClasspathRoots
 import org.jetbrains.kotlin.config.CompilerConfiguration
+import org.jetbrains.kotlin.psi.KtFile
 import java.io.File
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
@@ -13,7 +15,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicInteger
 
-internal class AnalysisSessions(spec: ProcessingSpec, private val profiler: Profiler) {
+internal class AnalysisSessions(
+    spec: ProcessingSpec,
+    private val profiler: Profiler,
+    progress: ProgressFile = ProgressFile.disabled,
+) {
 
     val primary: EnvironmentFacade
 
@@ -29,13 +35,19 @@ internal class AnalysisSessions(spec: ProcessingSpec, private val profiler: Prof
     init {
         contents.preload(configuration.kotlinSourceRoots.map { File(it.path) })
         configuration.jvmClasspathRoots.forEach(contents::isDirectory)
-        val eager = if (spec.projectSpec.analysisMode == AnalysisMode.Full && !spec.rulesSpec.autoCorrect) {
-            minOf(spec.executionSpec.analysisSessions, configuration.kotlinSourceRoots.size) - 1
-        } else {
-            0
-        }
+        val isFullAndReadOnly = spec.projectSpec.analysisMode == AnalysisMode.Full && !spec.rulesSpec.autoCorrect
+        val threads = minOf(spec.executionSpec.analysisSessions, configuration.kotlinSourceRoots.size)
+        val eager = if (isFullAndReadOnly && !SharedSession.isAllowed) threads - 1 else 0
         if (eager > 0) stubs = SourceStubs(eager + 1)
-        primary = runCatching { EnvironmentFacade(configuration, contents, stubs) { start(eager) } }
+        progress.phase("CreateSettings load Kotlin")
+        val onApplicationReady = {
+            progress.phase("CreateSettings parse sources")
+            start(eager)
+        }
+        val parse = { files: List<KtFile> ->
+            if (isFullAndReadOnly && SharedSession.isAllowed) TreeReferences().bind(files, threads, profiler)
+        }
+        primary = runCatching { EnvironmentFacade(configuration, contents, stubs, onApplicationReady, parse) }
             .getOrElse { error ->
                 disposeExtras()
                 throw error
@@ -44,16 +56,17 @@ internal class AnalysisSessions(spec: ProcessingSpec, private val profiler: Prof
 
     fun open(count: Int): List<EnvironmentAware> {
         start(count - 1 - extras.size)
-        val outcomes = profiler.unsampled { extras.take(count - 1).map { future -> runCatching { future.get() } } }
+        val outcomes = extras.take(count - 1).map { future -> runCatching { future.get() } }
         outcomes.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { error ->
             throw (error as? ExecutionException)?.cause ?: error
         }
         val sessions = listOf<EnvironmentAware>(primary) + outcomes.map { it.getOrThrow() }
-        stubs?.let { shared ->
-            profiler.fact("shared source stubs", shared.summary())
-            shared.release()
-        }
+        stubs?.release()
         return sessions
+    }
+
+    fun holdSessions() {
+        (listOf(primary) + extras.map { it.get() }).forEach { it.holdSession() }
     }
 
     fun close() {
@@ -69,12 +82,9 @@ internal class AnalysisSessions(spec: ProcessingSpec, private val profiler: Prof
             Thread(runnable, "detekt-session-open-${firstNumber + threadNumber.getAndIncrement()}")
                 .apply { isDaemon = true }
         }
-        repeat(missing) { index ->
+        repeat(missing) {
             val copy = configuration.copy()
-            val number = firstNumber + index
-            extras += pool.submit(
-                Callable { profiler.worker("open session", number) { EnvironmentFacade(copy, contents, stubs) } }
-            )
+            extras += pool.submit(Callable { profiler.worker { EnvironmentFacade(copy, contents, stubs) } })
         }
         pool.shutdown()
     }

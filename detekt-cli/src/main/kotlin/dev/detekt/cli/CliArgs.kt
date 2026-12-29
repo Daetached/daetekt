@@ -129,18 +129,22 @@ class CliArgs : CoreCliktCommand(name = "detekt") {
 
     val analysisSessions: Int by option(
         "--analysis-sessions",
-        help = "Number of independent analysis sessions used in 'full' analysis mode, each on its own thread. " +
-            "Every session loads the sources and the classpath again, so memory grows with this value. " +
+        help = "Number of threads that analyze files in 'full' analysis mode. They share one analysis session. " +
             "Ignored in 'light' analysis mode and with --auto-correct.",
     )
         .int()
         .default(1)
         .validate { if (it < 1) fail("Value passed to --analysis-sessions must be at least 1.") }
 
+    val cache: Path? by option(
+        "--cache",
+        help = "Keeps the findings of every file in the given file and takes them from there in the next run. " +
+            "Only files affected by a change are analyzed again. Ignored with --auto-correct.",
+    ).path()
+
     val profile: Path? by option(
         "--profile",
-        help = "Writes a timing profile of this run to the given file: phases, sessions, files, rules, " +
-            "garbage collection and sampled stacks.",
+        help = "Writes a report on where this run spends time and what holds its memory to the given file.",
     ).path()
 
     val skipClasspathValidation: Boolean by option(

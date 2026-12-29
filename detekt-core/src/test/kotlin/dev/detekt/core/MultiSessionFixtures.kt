@@ -11,6 +11,7 @@ import dev.detekt.api.Rule
 import dev.detekt.api.RuleSet
 import dev.detekt.api.RuleSetId
 import dev.detekt.api.RuleSetProvider
+import dev.detekt.core.settings.SharedSession
 import dev.detekt.core.tooling.AnalysisFacade
 import dev.detekt.core.tooling.Lifecycle
 import dev.detekt.test.utils.NullPrintStream
@@ -166,6 +167,15 @@ internal fun writeRuleConfig(dir: Path, vararg ruleNames: String): Path {
     return dir.resolve("config.yml").apply { writeText("$MULTI_SESSION_RULE_SET:\n$rules\n") }
 }
 
+internal fun <R> withSeparateSessions(block: () -> R): R {
+    System.setProperty(SharedSession.PROPERTY, "false")
+    return try {
+        block()
+    } finally {
+        System.clearProperty(SharedSession.PROPERTY)
+    }
+}
+
 @Suppress("LongParameterList")
 internal fun runMultiSessionAnalysis(
     dir: Path,
@@ -178,6 +188,7 @@ internal fun runMultiSessionAnalysis(
     libraries: List<Path> = stdlibClasspath,
     compilerArgs: List<String> = emptyList(),
     validate: Boolean = true,
+    cache: Path? = null,
 ): AnalysisResult {
     val spec = ProcessingSpec {
         project {
@@ -204,6 +215,7 @@ internal fun runMultiSessionAnalysis(
         execution {
             analysisSessions = sessions
             validateClasspath = validate
+            cacheFile = cache
         }
     }
     return AnalysisFacade(spec).runAnalysis { settings ->

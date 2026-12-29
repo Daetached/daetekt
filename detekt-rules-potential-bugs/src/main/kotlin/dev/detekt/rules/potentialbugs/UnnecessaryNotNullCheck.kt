@@ -7,6 +7,7 @@ import dev.detekt.api.Entity
 import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
+import dev.detekt.psi.isCalling
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.expressions.expressionType
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulCall
@@ -44,6 +45,7 @@ class UnnecessaryNotNullCheck(config: Config) :
 
         val callee = expression.calleeExpression ?: return
         val argument = expression.valueArguments.firstOrNull()?.getArgumentExpression() ?: return
+        if (!expression.isCalling(notNullCheckFunctionFqNames)) return
 
         analyze(expression) {
             if (expression

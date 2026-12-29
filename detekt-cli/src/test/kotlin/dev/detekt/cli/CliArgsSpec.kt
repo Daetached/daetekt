@@ -571,6 +571,13 @@ internal class CliArgsSpec {
 
             assertThat(spec.executionSpec.validateClasspath).isFalse()
         }
+
+        @Test
+        fun `the cache is off unless a file is given`() {
+            assertThat(parseArguments(emptyArray()).toSpec().executionSpec.cacheFile).isNull()
+            assertThat(parseArguments(arrayOf("--cache", "build/cache.bin")).toSpec().executionSpec.cacheFile)
+                .isEqualTo(Path("build/cache.bin"))
+        }
     }
 
     @Nested

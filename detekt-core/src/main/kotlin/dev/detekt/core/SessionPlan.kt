@@ -10,20 +10,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-internal class SessionPlan(val sessions: List<Map<Path, KtFile>>, val slices: List<List<Path>>) {
-
-    fun withOwners(owners: Map<Path, Int>): SessionPlan {
-        val planned = slices.flatMapIndexed { index, slice -> slice.map { it to index } }
-        return SessionPlan(
-            sessions,
-            List(sessions.size) { index ->
-                planned.filter { (path, original) -> (owners[path] ?: original) == index }.map { it.first }
-            },
-        )
-    }
-}
-
-internal class SessionResults<T : Any>(val byPath: Map<Path, T>, val owners: Map<Path, Int>)
+internal class SessionPlan(val sessions: List<Map<Path, KtFile>>, val slices: List<List<Path>>)
 
 internal fun partitionFiles(files: List<Pair<Path, Int>>, count: Int): List<Set<Path>> {
     require(count >= 1) { "count must be at least 1 but was $count." }
@@ -55,17 +42,11 @@ internal fun planSessions(primaryFiles: List<KtFile>, sessionFiles: List<List<Kt
     )
 }
 
-internal fun <T : Any> runOnSessions(
-    plan: SessionPlan,
-    pass: String,
-    profiler: Profiler,
-    work: (KtFile) -> T,
-): SessionResults<T> {
+internal fun <T : Any> runOnSessions(plan: SessionPlan, profiler: Profiler, work: (KtFile) -> T): Map<Path, T> {
     val threadNumber = AtomicInteger()
     val failed = AtomicBoolean(false)
     val queues = plan.slices.map(::SliceQueue)
     val results = ConcurrentHashMap<Path, T>()
-    val owners = ConcurrentHashMap<Path, Int>()
     val pool = Executors.newFixedThreadPool(plan.sessions.size) { runnable ->
         Thread(runnable, "detekt-session-${threadNumber.incrementAndGet()}").apply { isDaemon = true }
     }
@@ -73,32 +54,24 @@ internal fun <T : Any> runOnSessions(
         val futures = plan.sessions.mapIndexed { index, files ->
             pool.submit(
                 Callable {
-                    profiler.worker(pass, index + 1) { stats ->
-                        var own = queues[index].takeFirst()
-                        var next = own ?: steal(queues)
+                    profiler.worker {
+                        var next = queues[index].takeFirst() ?: steal(queues)
                         while (next != null && !failed.get()) {
                             val path: Path = next
-                            val stolen = own == null
-                            val file = files.getValue(path)
-                            results[path] = profiler.file(pass, file.virtualFilePath, file.textLength, index + 1) {
-                                runCatching { work(file) }.onFailure { failed.set(true) }.getOrThrow()
-                            }
-                            owners[path] = index
-                            stats.files++
-                            stats.chars += file.textLength
-                            if (stolen) stats.stolen++
-                            own = queues[index].takeFirst()
-                            next = own ?: steal(queues)
+                            results[path] = runCatching { work(files.getValue(path)) }
+                                .onFailure { failed.set(true) }
+                                .getOrThrow()
+                            next = queues[index].takeFirst() ?: steal(queues)
                         }
                     }
                 }
             )
         }
-        val outcomes = profiler.unsampled { futures.map { future -> runCatching { future.get() } } }
+        val outcomes = futures.map { future -> runCatching { future.get() } }
         outcomes.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { error ->
             throw (error as? ExecutionException)?.cause ?: error
         }
-        return SessionResults(results, owners)
+        return results
     } finally {
         pool.shutdown()
     }

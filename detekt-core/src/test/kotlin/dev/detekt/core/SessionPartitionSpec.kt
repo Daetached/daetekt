@@ -6,6 +6,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -75,7 +76,10 @@ class SessionPartitionSpec {
         val firstCaller = AtomicReference<Thread>()
         val otherSessionWorked = CountDownLatch(1)
 
-        val results = runOnSessions(plan, "test", Profiler.disabled) { file ->
+        val workers: MutableSet<Thread> = ConcurrentHashMap.newKeySet()
+
+        val results = runOnSessions(plan, Profiler.disabled) { file ->
+            workers += Thread.currentThread()
             if (firstCaller.compareAndSet(null, Thread.currentThread())) {
                 otherSessionWorked.await(LATCH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             } else if (firstCaller.get() !== Thread.currentThread()) {
@@ -84,21 +88,8 @@ class SessionPartitionSpec {
             file.name
         }
 
-        assertThat(results.byPath.keys).containsExactlyInAnyOrderElementsOf(paths)
-        assertThat(results.owners.values).contains(0, 1)
-        assertThat(plan.withOwners(results.owners).slices).allSatisfy { assertThat(it).isNotEmpty() }
-    }
-
-    @Test
-    fun `a plan with owners moves each file to the session that ran it`() {
-        val first = Path("src/A.kt")
-        val second = Path("src/B.kt")
-        val third = Path("src/C.kt")
-        val plan = SessionPlan(listOf(emptyMap(), emptyMap()), listOf(listOf(first, second), listOf(third)))
-
-        val moved = plan.withOwners(mapOf(second to 1))
-
-        assertThat(moved.slices).containsExactly(listOf(first), listOf(second, third))
+        assertThat(results.keys).containsExactlyInAnyOrderElementsOf(paths)
+        assertThat(workers).hasSize(2)
     }
 
     @Test
