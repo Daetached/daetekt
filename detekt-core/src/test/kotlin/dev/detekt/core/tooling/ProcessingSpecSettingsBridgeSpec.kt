@@ -11,6 +11,15 @@ import org.junit.jupiter.api.Test
 class ProcessingSpecSettingsBridgeSpec {
 
     @Test
+    fun `extensions receive the plugin properties in their setup context`() {
+        val context: Map<String, String> = ProcessingSpec {
+            extensions { pluginProperties = mapOf("example.file" to "progress.txt") }
+        }.withSettings { pluginProperties }
+
+        assertThat(context).isEqualTo(mapOf("example.file" to "progress.txt"))
+    }
+
+    @Test
     fun `When no config is provided the default config is used even with useDefaultConfig = false`() {
         val config = ProcessingSpec {
             config {

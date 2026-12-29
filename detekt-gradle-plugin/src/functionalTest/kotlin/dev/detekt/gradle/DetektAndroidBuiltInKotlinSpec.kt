@@ -262,7 +262,7 @@ class DetektAndroidBuiltInKotlinSpec {
                         """
                             plugins {
                                 kotlin("jvm")
-                                id("io.github.davidarthurcole.daetekt")
+                                id("me.daecole.daetekt")
                             }
         
                             java {
@@ -892,7 +892,7 @@ private val SAMPLE_USING_GENERATED_SOURCES = """
 private fun appPluginBlock(applyBuiltInPlugin: Boolean) =
     """
         plugins {
-            id("io.github.davidarthurcole.daetekt")
+            id("me.daecole.daetekt")
             id("com.android.application")
             ${if (applyBuiltInPlugin) """id("com.android.built-in-kotlin")""" else ""}
         }
@@ -901,7 +901,7 @@ private fun appPluginBlock(applyBuiltInPlugin: Boolean) =
 private fun libPluginBlock(applyBuiltInPlugin: Boolean) =
     """
         plugins {
-            id("io.github.davidarthurcole.daetekt")
+            id("me.daecole.daetekt")
             ${if (applyBuiltInPlugin) """id("com.android.built-in-kotlin")""" else ""}
             id("com.android.library")
         }

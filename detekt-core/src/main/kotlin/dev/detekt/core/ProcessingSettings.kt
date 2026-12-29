@@ -37,6 +37,8 @@ class ProcessingSettings private constructor(
 
     override val basePath: Path = spec.projectSpec.basePath
 
+    override val pluginProperties: Map<String, String> = spec.extensionsSpec.pluginProperties
+
     /**
      * Sharable thread pool between parsing and analysis phase.
      */

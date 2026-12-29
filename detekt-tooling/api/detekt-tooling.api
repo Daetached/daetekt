@@ -126,6 +126,7 @@ public abstract interface class dev/detekt/tooling/api/spec/ExecutionSpec {
 
 public abstract interface class dev/detekt/tooling/api/spec/ExtensionsSpec {
 	public abstract fun getDisabledExtensions ()Ljava/util/Set;
+	public fun getPluginProperties ()Ljava/util/Map;
 	public abstract fun getPlugins ()Ldev/detekt/tooling/api/spec/ExtensionsSpec$Plugins;
 }
 
@@ -296,7 +297,9 @@ public final class dev/detekt/tooling/dsl/ExtensionsSpecBuilder : dev/detekt/too
 	public final fun disableExtension (Ljava/lang/String;)V
 	public final fun fromClassloader (Lkotlin/jvm/functions/Function0;)V
 	public final fun fromPaths (Lkotlin/jvm/functions/Function0;)V
+	public final fun getPluginProperties ()Ljava/util/Map;
 	public final fun getPlugins ()Ldev/detekt/tooling/api/spec/ExtensionsSpec$Plugins;
+	public final fun setPluginProperties (Ljava/util/Map;)V
 	public final fun setPlugins (Ldev/detekt/tooling/api/spec/ExtensionsSpec$Plugins;)V
 }
 

@@ -31,6 +31,7 @@ private const val LANGUAGE_VERSION_PARAMETER = "--language-version"
 private const val JVM_TARGET_PARAMETER = "--jvm-target"
 private const val JDK_HOME_PARAMETER = "--jdk-home"
 private const val BASE_PATH_PARAMETER = "--base-path"
+private const val PLUGIN_PROPERTY_PARAMETER = "--plugin-property"
 private const val OPT_IN_PARAMETER = "-opt-in"
 private const val NO_JDK_PARAMETER = "-no-jdk"
 private const val MULTIPLATFORM_ENABLED_PARAMETER = "-Xmulti-platform"
@@ -131,6 +132,14 @@ internal data class FriendPathArgs(val fileCollection: FileCollection) : CliArgu
 
 internal data class BasePathArgument(val basePath: String?) : CliArgument {
     override fun toArgument() = basePath?.let { listOf(BASE_PATH_PARAMETER, it) }.orEmpty()
+}
+
+internal data class PluginPropertiesArgument(val properties: Map<String, String>) : CliArgument {
+    override fun toArgument(): List<String> =
+        properties.toSortedMap().flatMap { (key, value) ->
+            require(key.isNotBlank() && "=" !in key) { "The plugin property name $key must not be blank or contain =." }
+            listOf(PLUGIN_PROPERTY_PARAMETER, "$key=$value")
+        }
 }
 
 internal data class FailOnSeverityArgument(val ignoreFailures: Boolean, val minSeverity: FailOnSeverity) :

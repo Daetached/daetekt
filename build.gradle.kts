@@ -3,7 +3,7 @@ import dev.detekt.gradle.report.ReportMergeTask
 
 plugins {
     id("releasing")
-    id("io.github.davidarthurcole.daetekt")
+    id("me.daecole.daetekt")
     id("org.jetbrains.dokka") version "2.3.1"
 }
 
@@ -14,7 +14,7 @@ dependencies {
     dokka(projects.detektTestAssertj)
     dokka(projects.detektTestUtils)
     dokka(projects.detektTooling)
-    dokka("io.github.davidarthurcole.daetekt:detekt-gradle-plugin")
+    dokka("me.daecole.daetekt:detekt-gradle-plugin")
 }
 
 dokka {
@@ -46,10 +46,10 @@ val detektReportMergeSarif = tasks.register<ReportMergeTask>("detektReportMergeS
 }
 
 allprojects {
-    group = "io.github.davidarthurcole.daetekt"
+    group = "me.daecole.daetekt"
     version = Versions.currentOrSnapshot()
 
-    apply(plugin = "io.github.davidarthurcole.daetekt")
+    apply(plugin = "me.daecole.daetekt")
 
     detekt {
         buildUponDefaultConfig = true
