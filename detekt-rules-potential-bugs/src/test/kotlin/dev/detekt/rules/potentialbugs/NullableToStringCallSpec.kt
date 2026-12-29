@@ -306,7 +306,7 @@ class NullableToStringCallSpec(private val env: KotlinEnvironmentContainer) {
         fun `does not report when a platform type toString is called safely`() {
             val code = """
                 import com.example.nullable_to_string.GradleProject
-                
+
                 fun test(project: GradleProject): Boolean {
                     val verbose = project.getProperty("verbose")?.toString()
                     return project.getProperty("verbose")?.toString().toBoolean()

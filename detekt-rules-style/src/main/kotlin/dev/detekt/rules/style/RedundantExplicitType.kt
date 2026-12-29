@@ -47,6 +47,8 @@ class RedundantExplicitType(config: Config) :
 
     @Suppress("ReturnCount", "ComplexMethod")
     override fun visitProperty(property: KtProperty) {
+        super.visitProperty(property)
+
         if (!property.isLocal) return
         val typeReference = property.typeReference ?: return
         analyze(typeReference) {
@@ -62,7 +64,6 @@ class RedundantExplicitType(config: Config) :
             }
         }
         report(Finding(Entity.atName(property), description))
-        super.visitProperty(property)
     }
 
     context(_: KaSession)

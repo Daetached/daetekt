@@ -20,6 +20,8 @@ import org.jetbrains.kotlin.psi.KtClassOrObject
 class UnnecessaryInheritance(config: Config) : Rule(config, "The extended super type is unnecessary.") {
 
     override fun visitClassOrObject(classOrObject: KtClassOrObject) {
+        super.visitClassOrObject(classOrObject)
+
         for (superEntry in classOrObject.superTypeListEntries) {
             when (superEntry.text) {
                 "Any()" -> report(classOrObject, "Unnecessary inheritance of 'Any'.")

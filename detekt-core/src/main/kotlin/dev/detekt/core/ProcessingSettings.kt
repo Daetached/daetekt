@@ -2,9 +2,9 @@ package dev.detekt.core
 
 import dev.detekt.api.Config
 import dev.detekt.api.SetupContext
+import dev.detekt.core.settings.AnalysisSessions
 import dev.detekt.core.settings.ClassloaderAware
 import dev.detekt.core.settings.EnvironmentAware
-import dev.detekt.core.settings.EnvironmentFacade
 import dev.detekt.core.settings.ExtensionFacade
 import dev.detekt.core.settings.LoggingAware
 import dev.detekt.core.settings.LoggingFacade
@@ -26,16 +26,18 @@ class ProcessingSettings private constructor(
     val spec: ProcessingSpec,
     override val config: Config,
     val monitor: PerformanceMonitor,
-    private val environmentAware: EnvironmentFacade,
+    private val sessions: AnalysisSessions,
 ) : AutoCloseable,
     LoggingAware by LoggingFacade(spec.loggingSpec),
-    EnvironmentAware by environmentAware,
+    EnvironmentAware by sessions.primary,
     ClassloaderAware by ExtensionFacade(spec.extensionsSpec.plugins),
     SetupContext {
 
     override val configUris: Collection<URI> = spec.configSpec.extractUris()
 
     override val basePath: Path = spec.projectSpec.basePath
+
+    override val pluginProperties: Map<String, String> = spec.extensionsSpec.pluginProperties
 
     /**
      * Sharable thread pool between parsing and analysis phase.
@@ -46,13 +48,24 @@ class ProcessingSettings private constructor(
         spec,
         config,
         monitor,
-        EnvironmentFacade(spec.projectSpec, spec.compilerSpec, spec.loggingSpec),
+        AnalysisSessions(spec, monitor.profiler, monitor.progress),
     )
 
+    internal fun openAnalysisSessions(count: Int): List<EnvironmentAware> = sessions.open(count)
+
+    internal fun shareAnalysisSession(): Boolean = sessions.primary.shareBetweenThreads()
+
+    internal fun holdAnalysisSessions() {
+        sessions.holdSessions()
+    }
+
     override fun close() {
-        closeQuietly(taskPool)
-        environmentAware.close()
-        closeLoaderIfNeeded()
+        monitor.progress.phase("CloseSettings")
+        monitor.profiler.stage("CloseSettings") {
+            closeQuietly(taskPool)
+            sessions.close()
+            closeLoaderIfNeeded()
+        }
     }
 }
 

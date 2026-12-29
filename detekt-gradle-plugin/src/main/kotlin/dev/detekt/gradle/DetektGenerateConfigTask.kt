@@ -1,5 +1,6 @@
 package dev.detekt.gradle
 
+import dev.detekt.gradle.internal.detektProcess
 import dev.detekt.gradle.invoke.CliArgument
 import dev.detekt.gradle.invoke.DetektInvoker
 import dev.detekt.gradle.invoke.DetektWorkAction
@@ -55,11 +56,12 @@ abstract class DetektGenerateConfigTask @Inject constructor(
 
         if (providers.isWorkerApiEnabled()) {
             logger.info("Executing $name using Worker API")
-            val workQueue = workerExecutor.processIsolation()
+            val workQueue = workerExecutor.detektProcess()
 
             workQueue.submit(DetektWorkAction::class.java) { workParameters ->
                 workParameters.arguments.set(arguments)
                 workParameters.classpath.setFrom(detektClasspath, pluginClasspath)
+                workParameters.ignoreFailures.set(false)
                 workParameters.taskName.set(name)
             }
         } else {
@@ -68,6 +70,7 @@ abstract class DetektGenerateConfigTask @Inject constructor(
                 arguments = arguments,
                 classpath = detektClasspath.plus(pluginClasspath).files,
                 taskName = name,
+                ignoreFailures = false,
             )
         }
     }

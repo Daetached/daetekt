@@ -20,6 +20,8 @@ class VariableMinLength(config: Config) :
     private val minimumVariableNameLength: Int by config(DEFAULT_MINIMUM_VARIABLE_NAME_LENGTH)
 
     override fun visitProperty(property: KtProperty) {
+        super.visitProperty(property)
+
         if (property.isOverride()) {
             return
         }

@@ -25,7 +25,6 @@ import org.jetbrains.kotlin.psi.KtAnnotated
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtStringTemplateExpression
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
-import java.nio.file.Path
 
 /**
  * Rule to detect formatting violations.
@@ -46,28 +45,38 @@ internal abstract class KtlintRule(config: Config, description: String) : Rule(c
 
     private lateinit var positionByOffset: (offset: Int) -> Pair<Int, Int>
     private lateinit var root: KtFile
-    private lateinit var originalFilePath: Path
+    private lateinit var originalFile: KtFile
+    private var correcting = false
 
     override fun visit(root: KtFile) {
-        val fileCopy = sharedFileCopy(root)
+        correcting = autoCorrect
+        val state = sharedFileState(root, editable = correcting)
 
-        this.root = fileCopy
-        originalFilePath = root.absolutePath()
-        positionByOffset = KtLintLineColCalculator.calculateLineColByOffset(fileCopy.text)
+        this.root = state.copy
+        originalFile = root
+        positionByOffset = state.positionByOffset
 
         wrapping.startTraversalOfAST { offset, _, errorMessage, canBeAutoCorrected ->
-            autocorrectDecision(emitFinding(offset, errorMessage, canBeAutoCorrected))
+            val ignored = this.root.findElementAt(offset)?.let { ignores(it, errorMessage) } == true
+            autocorrectDecision(ignored || emitFinding(offset, errorMessage, canBeAutoCorrected))
         }
         wrapping.beforeFirstNode(computeEditorConfigProperties())
-        this.root.node.visitASTNodes()
+        if (correcting) this.root.node.visitASTNodes() else state.visits().replay(wrapping)
         wrapping.afterLastNode()
 
-        if (this.root.modificationStamp > 0) {
+        if (this.root === root) {
+            check(root.modificationStamp == state.copyStamp) {
+                "The ktlint rule ${ruleName.value} changed ${root.name} although auto correct is off for it. " +
+                    "Run with -Ddetekt.ktlintFileCopy=true to give ktlint rules a copy of each file."
+            }
+        } else if (this.root.modificationStamp > 0) {
             root.modifiedText = this.root.text
         }
     }
 
     open fun overrideEditorConfigProperties(): Map<EditorConfigProperty<*>, String>? = null
+
+    protected open fun ignores(element: PsiElement, message: String): Boolean = false
 
     private fun computeEditorConfigProperties(): EditorConfig {
         val usesEditorConfigProperties = overrideEditorConfigProperties()?.toMutableMap()
@@ -116,7 +125,7 @@ internal abstract class KtlintRule(config: Config, description: String) : Rule(c
             endSource = SourceLocation(line, column),
             // Use offset + 1 since ktlint always reports a single location.
             text = TextLocation(offset, offset + 1),
-            path = originalFilePath
+            path = originalFile.absolutePath()
         )
         val entity = Entity.from(psiElementAtOffset, location)
 

@@ -28,4 +28,7 @@ interface SetupContext {
      * The channel to log all the errors.
      */
     val errorChannel: Appendable
+
+    val pluginProperties: Map<String, String>
+        get() = emptyMap()
 }

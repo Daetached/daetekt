@@ -5,6 +5,7 @@ import dev.detekt.api.modifiedText
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtPsiFactory
 import org.jetbrains.kotlin.psi.UserDataProperty
+import java.lang.ref.WeakReference
 
 /**
  * A single physical copy of a Kotlin file, shared by every ktlint wrapping rule that visits it.
@@ -17,6 +18,48 @@ import org.jetbrains.kotlin.psi.UserDataProperty
  * rule did over a single shared tree.
  */
 internal var KtFile.ktlintFileCopy: KtFile? by UserDataProperty(Key("ktlintFileCopy"))
+
+internal class KtlintFileState(
+    val rootStamp: Long,
+    val modified: String?,
+    val copy: KtFile,
+    val copyStamp: Long,
+    val positionByOffset: (offset: Int) -> Pair<Int, Int>,
+) {
+    private var recordedVisits: WeakReference<KtlintVisits>? = null
+
+    fun visits(): KtlintVisits =
+        recordedVisits?.get() ?: KtlintVisits(copy.node).also { recordedVisits = WeakReference(it) }
+
+    fun servesFrom(root: KtFile, editable: Boolean): Boolean =
+        if (copy === root) !editable else copy === root.ktlintFileCopy
+
+    fun isCurrentFor(root: KtFile, text: String?, editable: Boolean): Boolean =
+        rootStamp == root.modificationStamp &&
+            modified == text &&
+            servesFrom(root, editable) &&
+            copy.modificationStamp == copyStamp
+}
+
+internal var KtFile.ktlintFileState: KtlintFileState? by UserDataProperty(Key("ktlintFileState"))
+
+private val alwaysCopy: Boolean = System.getProperty("detekt.ktlintFileCopy") == "true"
+
+internal fun sharedFileState(root: KtFile, editable: Boolean = true): KtlintFileState {
+    val state = root.ktlintFileState
+    val modified = root.modifiedText
+    if (state != null && state.isCurrentFor(root, modified, editable)) {
+        return state
+    }
+    val copy = if (editable || modified != null || alwaysCopy) sharedFileCopy(root) else root
+    return KtlintFileState(
+        rootStamp = root.modificationStamp,
+        modified = modified,
+        copy = copy,
+        copyStamp = copy.modificationStamp,
+        positionByOffset = KtLintLineColCalculator.calculateLineColByOffset(copy.text),
+    ).also { root.ktlintFileState = it }
+}
 
 /**
  * Returns the shared mutable copy of [root], creating it if absent or if the cached copy no longer

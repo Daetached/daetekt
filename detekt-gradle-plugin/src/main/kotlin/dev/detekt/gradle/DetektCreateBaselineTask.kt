@@ -1,6 +1,10 @@
 package dev.detekt.gradle
 
+import dev.detekt.gradle.extensions.CompiledCode
+import dev.detekt.gradle.internal.AnalyzedCode
+import dev.detekt.gradle.internal.detektProcess
 import dev.detekt.gradle.invoke.AllRulesArgument
+import dev.detekt.gradle.invoke.AnalysisSessionsArgument
 import dev.detekt.gradle.invoke.ApiVersionArgument
 import dev.detekt.gradle.invoke.AutoCorrectArgument
 import dev.detekt.gradle.invoke.BasePathArgument
@@ -25,13 +29,17 @@ import dev.detekt.gradle.invoke.MultiPlatformEnabledArgument
 import dev.detekt.gradle.invoke.NoJdkArgument
 import dev.detekt.gradle.invoke.OptInArguments
 import dev.detekt.gradle.invoke.ParallelArgument
+import dev.detekt.gradle.invoke.PluginPropertiesArgument
+import dev.detekt.gradle.invoke.ValidateClasspathArgument
 import dev.detekt.gradle.plugin.isWorkerApiEnabled
+import org.gradle.api.Action
 import org.gradle.api.Incubating
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileTree
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.CacheableTask
@@ -41,6 +49,7 @@ import org.gradle.api.tasks.IgnoreEmptyDirectories
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Nested
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
@@ -77,6 +86,9 @@ abstract class DetektCreateBaselineTask @Inject constructor(
     @get:Classpath
     abstract val pluginClasspath: ConfigurableFileCollection
 
+    @get:Internal
+    abstract val pluginProperties: MapProperty<String, String>
+
     @get:Classpath
     @get:Optional
     abstract val classpath: ConfigurableFileCollection
@@ -89,6 +101,18 @@ abstract class DetektCreateBaselineTask @Inject constructor(
 
     @get:Internal
     abstract val parallel: Property<Boolean>
+
+    @get:Internal
+    abstract val analysisSessions: Property<Int>
+
+    @get:Internal
+    abstract val validateClasspath: Property<Boolean>
+
+    @get:Internal
+    abstract val trustCompilation: Property<Boolean>
+
+    @get:Nested
+    abstract val compiledCode: CompiledCode
 
     @get:Input
     @get:Optional
@@ -163,10 +187,13 @@ abstract class DetektCreateBaselineTask @Inject constructor(
             ConfigArgument(config),
             DebugArgument(debug.get()),
             ParallelArgument(parallel.get()),
+            AnalysisSessionsArgument(analysisSessions.get()),
+            ValidateClasspathArgument(validateClasspath.get() && !isAlreadyCompiled()),
             BuildUponDefaultConfigArgument(buildUponDefaultConfig.get()),
             AutoCorrectArgument(autoCorrect.get()),
             AllRulesArgument(allRules.get()),
             BasePathArgument(basePath.orNull),
+            PluginPropertiesArgument(pluginProperties.get()),
             DisableDefaultRuleSetArgument(disableDefaultRuleSets.get()),
             FreeArgs(freeCompilerArgs.get()),
             OptInArguments(optIn.get()),
@@ -178,17 +205,41 @@ abstract class DetektCreateBaselineTask @Inject constructor(
             .plus("-no-stdlib")
             .plus("-no-reflect")
 
+    private fun isAlreadyCompiled(): Boolean {
+        if (!trustCompilation.get()) return false
+        val analyzed = AnalyzedCode(
+            sources = source.files,
+            libraries = classpath.files,
+            languageVersion = languageVersion.orNull,
+            apiVersion = apiVersion.orNull,
+            freeCompilerArgs = freeCompilerArgs.get(),
+        )
+        val difference = analyzed.differenceFrom(compiledCode)
+        logger.info(
+            if (difference == null) {
+                "$name does not check for compiler errors, because an earlier step compiled the same code."
+            } else {
+                "$name checks for compiler errors, because $difference."
+            }
+        )
+        return difference == null
+    }
+
     @InputFiles
     @SkipWhenEmpty
     @IgnoreEmptyDirectories
     @PathSensitive(PathSensitivity.RELATIVE)
     override fun getSource(): FileTree = super.getSource()
 
+    fun compiledCode(configure: Action<in CompiledCode>) {
+        configure.execute(compiledCode)
+    }
+
     @TaskAction
     fun baseline() {
         if (providers.isWorkerApiEnabled()) {
             logger.info("Executing $name using Worker API")
-            val workQueue = workerExecutor.processIsolation()
+            val workQueue = workerExecutor.detektProcess()
 
             workQueue.submit(DetektWorkAction::class.java) { workParameters ->
                 workParameters.arguments.set(arguments)

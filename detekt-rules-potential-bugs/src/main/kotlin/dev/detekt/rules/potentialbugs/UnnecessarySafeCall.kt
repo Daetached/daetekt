@@ -6,12 +6,7 @@ import dev.detekt.api.Entity
 import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
-import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
-import org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnosticCheckerKind
-import org.jetbrains.kotlin.analysis.api.diagnostics.diagnostics
-import org.jetbrains.kotlin.analysis.api.fir.diagnostics.KaFirDiagnostic
-import org.jetbrains.kotlin.analysis.api.fir.diagnostics.KaUnstableDiagnosticApi
-import org.jetbrains.kotlin.analysis.api.session.analyze
+import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtSafeQualifiedExpression
 
 /**
@@ -35,19 +30,16 @@ class UnnecessarySafeCall(config: Config) :
     ),
     RequiresAnalysisApi {
 
-    @OptIn(KaExperimentalApi::class, KaUnstableDiagnosticApi::class)
+    private lateinit var reports: Lazy<CompilerReports>
+
+    override fun preVisit(root: KtFile) {
+        reports = CompilerReports.of(root)
+    }
+
     override fun visitSafeQualifiedExpression(expression: KtSafeQualifiedExpression) {
         super.visitSafeQualifiedExpression(expression)
 
-        val isUnnecessarySafeCall = analyze(expression) {
-            expression
-                .diagnostics()
-                .directOnly(true)
-                .withCheckers(KaDiagnosticCheckerKind.COMMON)
-                .any { it is KaFirDiagnostic.UnnecessarySafeCall }
-        }
-
-        if (isUnnecessarySafeCall) {
+        if (expression in reports.value.unnecessarySafeCalls) {
             report(
                 Finding(
                     Entity.from(expression),

@@ -22,6 +22,8 @@ class EnumNaming(config: Config) :
     private val enumEntryPattern: Regex by config("[A-Z][_a-zA-Z0-9]*") { it.toRegex() }
 
     override fun visitEnumEntry(enumEntry: KtEnumEntry) {
+        super.visitEnumEntry(enumEntry)
+
         if (enumEntry.name?.matches(enumEntryPattern) != true) {
             report(
                 Finding(

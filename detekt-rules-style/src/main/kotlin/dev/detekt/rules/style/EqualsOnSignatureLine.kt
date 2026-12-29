@@ -33,6 +33,8 @@ import org.jetbrains.kotlin.psi.psiUtil.siblings
 class EqualsOnSignatureLine(config: Config) : Rule(config, MESSAGE) {
 
     override fun visitNamedFunction(function: KtNamedFunction) {
+        super.visitNamedFunction(function)
+
         val equalsToken = function.equalsToken ?: return
         val hasLineBreakBeforeEqualsToken = equalsToken
             .siblings(forward = false, withItself = false)

@@ -34,6 +34,8 @@ class VariableNaming(config: Config) :
     private val excludeClassPattern: Regex by config("$^", String::toRegex)
 
     override fun visitProperty(property: KtProperty) {
+        super.visitProperty(property)
+
         if (property.isPropertyTopLevelOrInCompanion()) {
             return
         }

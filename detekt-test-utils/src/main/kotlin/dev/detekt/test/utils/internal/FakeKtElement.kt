@@ -30,9 +30,7 @@ class FakeKtElement(private val psiFile: PsiFile = FakePsiFile("")) : KtElement 
     }
 
     @OptIn(KtIdeApi::class)
-    override fun rawDelete() {
-        // no-op
-    }
+    override fun rawDelete(): Unit = Unit
 
     override fun accept(p0: PsiElementVisitor) {
         // no-op

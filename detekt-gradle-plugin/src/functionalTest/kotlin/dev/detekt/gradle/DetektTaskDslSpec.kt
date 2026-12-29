@@ -29,6 +29,11 @@ class DetektTaskDslSpec {
         }
 
         @Test
+        fun `passes no analysis session count`() {
+            assertThat(result.output).doesNotContain("--analysis-sessions")
+        }
+
+        @Test
         fun `enables checkstyle report to default location`() {
             val checkstyleReportFile = gradleRunner.projectFile("build/reports/detekt/detekt.xml")
             assertThat(result.output).contains("--report checkstyle:$checkstyleReportFile")
@@ -387,11 +392,16 @@ class DetektTaskDslSpec {
             detekt {
                 debug = true
                 parallel = true
+                analysisSessions = 4
+                validateClasspath = false
                 disableDefaultRuleSets = true
                 allRules = true
                 autoCorrect = true
                 buildUponDefaultConfig = true
                 ignoreFailures = true
+            }
+            tasks.named<dev.detekt.gradle.Detekt>("detekt") {
+                pluginProperties.put("example.file", "progress.txt")
             }
         """.trimIndent()
 
@@ -401,6 +411,21 @@ class DetektTaskDslSpec {
         @Test
         fun `enables debug mode`() {
             assertThat(result.output).contains("--debug")
+        }
+
+        @Test
+        fun `passes the analysis session count`() {
+            assertThat(result.output).contains("--analysis-sessions 4")
+        }
+
+        @Test
+        fun `passes plugin properties`() {
+            assertThat(result.output).contains("--plugin-property example.file=progress.txt")
+        }
+
+        @Test
+        fun `skips classpath validation`() {
+            assertThat(result.output).contains("--skip-classpath-validation")
         }
 
         @Test
@@ -532,7 +557,7 @@ class DetektTaskDslSpec {
 
         @Test
         fun `adds the custom detekt version to the dependencies`() {
-            assertThat(result.output).contains("dev.detekt:detekt-cli:$customVersion")
+            assertThat(result.output).contains("me.daecole.daetekt:detekt-cli:$customVersion")
         }
     }
 

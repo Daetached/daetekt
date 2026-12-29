@@ -6,13 +6,8 @@ import dev.detekt.api.Entity
 import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
-import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
-import org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnosticCheckerKind
-import org.jetbrains.kotlin.analysis.api.diagnostics.diagnostics
-import org.jetbrains.kotlin.analysis.api.fir.diagnostics.KaFirDiagnostic
-import org.jetbrains.kotlin.analysis.api.fir.diagnostics.KaUnstableDiagnosticApi
-import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.psi.KtElement
+import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtNamedDeclaration
 
 /**
@@ -27,8 +22,14 @@ class Deprecation(config: Config) :
     ),
     RequiresAnalysisApi {
 
+    private lateinit var reports: Lazy<CompilerReports>
+
+    override fun preVisit(root: KtFile) {
+        reports = CompilerReports.of(root)
+    }
+
     override fun visitKtElement(element: KtElement) {
-        val diagnostic = deprecationDiagnostic(element)
+        val diagnostic = reports.value.deprecations[element]
         if (diagnostic != null) {
             report(
                 Finding(
@@ -39,16 +40,4 @@ class Deprecation(config: Config) :
         }
         super.visitElement(element)
     }
-
-    @OptIn(KaExperimentalApi::class)
-    private fun deprecationDiagnostic(element: KtElement): String? =
-        analyze(element) {
-            @OptIn(KaUnstableDiagnosticApi::class)
-            element
-                .diagnostics()
-                .directOnly(true)
-                .withCheckers(KaDiagnosticCheckerKind.COMMON)
-                .firstNotNullOfOrNull { it as? KaFirDiagnostic.Deprecation }
-                ?.message
-        }
 }

@@ -11,6 +11,8 @@ import org.jetbrains.kotlin.psi.KtSecondaryConstructor
 class EmptySecondaryConstructor(config: Config) : EmptyRule(config) {
 
     override fun visitSecondaryConstructor(constructor: KtSecondaryConstructor) {
+        super.visitSecondaryConstructor(constructor)
+
         constructor.bodyExpression?.addFindingIfBlockExprIsEmpty()
     }
 }

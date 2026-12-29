@@ -58,6 +58,8 @@ class InstanceOfCheckForException(config: Config) :
     RequiresAnalysisApi {
 
     override fun visitCatchSection(catchClause: KtCatchClause) {
+        super.visitCatchSection(catchClause)
+
         val catchParameter = catchClause.catchParameter ?: return
         catchClause.catchBody?.forEachDescendantOfType<KtExpression> {
             if (it.isCheckForSubTypeOf(catchParameter)) {

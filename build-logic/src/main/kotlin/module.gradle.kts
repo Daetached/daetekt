@@ -3,27 +3,51 @@ import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
 plugins {
     id("packaging")
     kotlin("jvm")
     id("jacoco")
-    id("com.gradleup.tapmoc")
 }
 
 val versionCatalog = versionCatalogs.named("libs")
+val jvmMajorVersion = versionCatalog.findVersion("jvmTarget").get().requiredVersion.toInt()
 
 jacoco.toolVersion = versionCatalog.findVersion("jacoco").get().requiredVersion
 
+@Suppress("MagicNumber")
+val largeSuiteForks = mapOf(
+    "detekt-rules-style" to 5,
+    "detekt-rules-standard-library" to 2,
+    "detekt-rules-potential-bugs" to 2,
+)
+
+@Suppress("MagicNumber")
+val parallelTestTasks: Int = (Runtime.getRuntime().availableProcessors() / 6).coerceAtLeast(1)
+
+val testSlots = gradle.sharedServices.registerIfAbsent("testSlots", TestSlots::class.java) {
+    maxParallelUsages = parallelTestTasks
+}
+
+tasks.withType<JavaExec>().configureEach {
+    jvmArgumentProviders.add(UnsafeMemoryAccess(javaLauncher))
+}
+
 tasks.withType<Test>().configureEach {
-    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+    if (project.name !in largeSuiteForks) usesService(testSlots)
+    @Suppress("MagicNumber")
+    val functionalForks = if (name.startsWith("functionalTest")) 4 else 1
+    maxParallelForks = largeSuiteForks[project.name] ?: functionalForks
+    systemProperty("kotlin.environment.keepalive", "true")
     systemProperty("junit.jupiter.testinstance.lifecycle.default", "per_class")
     systemProperty("junit.platform.discovery.issue.severity.critical", "INFO")
     val compileTestSnippets = providers.gradleProperty("compile-test-snippets").orNull.toBoolean()
     systemProperty("compile-test-snippets", compileTestSnippets)
 
     maxHeapSize = "3g"
+    jvmArgs("-XX:+UseSerialGC")
+
+    jvmArgumentProviders.add(UnsafeMemoryAccess(javaLauncher))
 
     testLogging {
         // set options for log level LIFECYCLE
@@ -40,7 +64,8 @@ tasks.withType<Test>().configureEach {
     }
 
     configure<JacocoTaskExtension> {
-        excludes = listOf("org.jetbrains.kotlin.fir.analysis.diagnostics.FirErrors")
+        isEnabled = providers.environmentVariable("CI").isPresent || providers.gradleProperty("coverage").isPresent
+        includes = listOf("dev.detekt.*")
     }
 
     configure<DevelocityTestConfiguration> {
@@ -58,9 +83,14 @@ tasks.withType<Test>().configureEach {
 }
 
 kotlin {
+    jvmToolchain(versionCatalog.findVersion("jdk").get().requiredVersion.toInt())
+
     compilerOptions {
+        jvmTarget = JvmTarget.fromTarget(jvmMajorVersion.toString())
+
         extraWarnings = true
         allWarningsAsErrors = providers.gradleProperty("warningsAsErrors").orNull.toBoolean()
+        freeCompilerArgs.add(jvmTarget.map { "-Xjdk-release=${it.target}" })
 
         jvmDefault = JvmDefaultMode.NO_COMPATIBILITY
         freeCompilerArgs.add("-Xreturn-value-checker=check")
@@ -80,29 +110,23 @@ testing {
         withType<JvmTestSuite> {
             useJUnitJupiter(versionCatalog.findVersion("junit").get().requiredVersion)
         }
-    }
-}
-
-val jvmForCompilation = 27
-val jvmTarget = 17
-
-tapmoc {
-    java(jvmTarget)
-}
-
-tasks.withType<JavaCompile>().configureEach {
-    javaCompiler = javaToolchains.compilerFor {
-        languageVersion = JavaLanguageVersion.of(jvmForCompilation)
-    }
-}
-
-tasks.withType<KotlinJvmCompile>().configureEach {
-    kotlinJavaToolchain.toolchain.use(
-        javaToolchains.launcherFor {
-            languageVersion = JavaLanguageVersion.of(jvmForCompilation)
+        register<JvmTestSuite>("multiJvmTest") {
+            targets {
+                @Suppress("MagicNumber")
+                setOf(17, 21, 25).forEach {
+                    register("testJvm$it") {
+                        testTask {
+                            javaLauncher = javaToolchains.launcherFor {
+                                languageVersion = JavaLanguageVersion.of(it)
+                            }
+                            classpath = tasks.test.get().classpath
+                            testClassesDirs = tasks.test.get().testClassesDirs
+                        }
+                    }
+                }
+            }
         }
-    )
-    compilerOptions.jvmTarget = JvmTarget.fromTarget(jvmTarget.toString())
+    }
 }
 
 java {
@@ -140,4 +164,8 @@ configurations.named("compileClasspath") {
             error("Usage of ${requested.group}:${requested.name} is forbidden in compileClasspath configuration.")
         }
     }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release = jvmMajorVersion
 }

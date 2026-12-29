@@ -25,15 +25,12 @@ import org.jetbrains.kotlin.psi.KtSafeQualifiedExpression
  * [shouldConsiderPlatformTypeAsNullable] determines the behaviour of platform type. Passing true considers
  * the platform type as nullable otherwise it is not considered nullable in case of false
  */
-@OptIn(KaExperimentalApi::class)
+@OptIn(KaExperimentalApi::class, KaUnstableDiagnosticApi::class)
 fun KtExpression.isNullable(shouldConsiderPlatformTypeAsNullable: Boolean): Boolean {
     if (this is KtSafeQualifiedExpression) {
         analyze(this) {
             return diagnostics().directOnly(true).withCheckers(KaDiagnosticCheckerKind.COMMON)
-                .none {
-                    @OptIn(KaUnstableDiagnosticApi::class)
-                    it is KaFirDiagnostic.UnnecessarySafeCall
-                }
+                .none { it is KaFirDiagnostic.UnnecessarySafeCall }
         }
     }
     analyze(this) {

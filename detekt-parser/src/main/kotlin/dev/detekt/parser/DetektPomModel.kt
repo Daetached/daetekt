@@ -34,15 +34,9 @@ class DetektPomModel(project: Project) :
         return treeAspect as T
     }
 
-    override fun addModelListener(listener: PomModelListener) {
-        // no-op
-    }
+    override fun addModelListener(listener: PomModelListener): Unit = Unit
 
-    override fun addModelListener(listener: PomModelListener, parentDisposable: Disposable) {
-        // no-op
-    }
+    override fun addModelListener(listener: PomModelListener, parentDisposable: Disposable): Unit = Unit
 
-    override fun removeModelListener(listener: PomModelListener) {
-        // no-op
-    }
+    override fun removeModelListener(listener: PomModelListener): Unit = Unit
 }

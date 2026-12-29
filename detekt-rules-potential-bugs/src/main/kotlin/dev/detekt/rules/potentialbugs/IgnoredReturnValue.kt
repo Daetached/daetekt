@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.rules.potentialbugs
 
 import com.intellij.openapi.project.Project
@@ -16,11 +18,12 @@ import dev.detekt.psi.isCalling
 import dev.detekt.psi.pathGlobToRegex
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
 import org.jetbrains.kotlin.analysis.api.expressions.isUsedAsExpression
+import org.jetbrains.kotlin.analysis.api.resolution.function
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulSymbol
-import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaDeclarationSymbol
@@ -47,11 +50,14 @@ import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtExpressionWithLabel
 import org.jetbrains.kotlin.psi.KtFunctionLiteral
 import org.jetbrains.kotlin.psi.KtLambdaExpression
+import org.jetbrains.kotlin.psi.KtProperty
 import org.jetbrains.kotlin.psi.KtPsiUtil
+import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtReturnExpression
 import org.jetbrains.kotlin.psi.KtValueArgument
 import org.jetbrains.kotlin.psi.psiUtil.getQualifiedExpressionForSelectorOrThis
 import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
+import org.jetbrains.kotlin.resolution.KtResolvableCall
 
 /**
  * This rule warns on instances where a function, annotated with either `@CheckReturnValue` or `@CheckResult`,
@@ -141,9 +147,10 @@ class IgnoredReturnValue(config: Config) :
     @Suppress("ComplexCondition", "ReturnCount")
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
+        if (expression.isPlainlyUsed()) return
 
         analyze(expression) {
-            val functionCall = expression.resolveToCall()?.singleFunctionCallOrNull() ?: return
+            val functionCall = expression.tryResolveCall()?.single?.function ?: return
             val symbol = functionCall.symbol
             val returnType = functionCall.signature.returnType
             if (returnType.isUnitOrNothing()) return
@@ -190,8 +197,9 @@ class IgnoredReturnValue(config: Config) :
 
     @Suppress("ReturnCount")
     private fun reportIfOperatorResultIgnored(expression: KtExpression, operator: String) {
+        if (expression.isPlainlyUsed()) return
         analyze(expression) {
-            val functionCall = expression.resolveToCall()?.singleFunctionCallOrNull()
+            val functionCall = (expression as? KtResolvableCall)?.tryResolveCall()?.single?.function
             if (expression is KtArrayAccessExpression) {
                 // `list[0] = 1` resolves to `set`
                 val name = (functionCall?.symbol as? KaNamedFunctionSymbol)?.name
@@ -318,6 +326,23 @@ private val alwaysCheckedOperators = TokenSet.create(
     KtTokens.IN_KEYWORD,
     KtTokens.NOT_IN,
 )
+
+private fun KtExpression.isPlainlyUsed(): Boolean {
+    var used: KtExpression = this
+    var parent = used.parent
+    while (parent is KtQualifiedExpression && parent.selectorExpression == used) {
+        used = parent
+        parent = used.parent
+    }
+    val usedByParent = when (parent) {
+        is KtValueArgument -> parent.getArgumentExpression() == used
+        is KtQualifiedExpression -> parent.receiverExpression == used
+        is KtBinaryExpression -> parent.left == used || parent.right == used
+        is KtProperty -> parent.initializer == used
+        else -> false
+    }
+    return usedByParent && getStrictParentOfType<KtReturnExpression>() == null
+}
 
 context(_: KaSession)
 private fun KaType.isUnitOrNothing(): Boolean =

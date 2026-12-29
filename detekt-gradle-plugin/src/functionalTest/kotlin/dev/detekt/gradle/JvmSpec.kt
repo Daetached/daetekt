@@ -23,5 +23,28 @@ class JvmSpec {
         )
     }
 
+    @Test
+    fun `does not check for compiler errors after a successful compilation`() {
+        assertThat(infoOutput("--configuration-cache")).contains(SKIPPED_CHECK)
+        assertThat(infoOutput("--configuration-cache")).contains(SKIPPED_CHECK)
+    }
+
+    @Test
+    fun `checks for compiler errors when the compilation is not trusted`() {
+        assertThat(infoOutput("-Pdetekt.trustCompilation=false")).doesNotContain(SKIPPED_CHECK)
+    }
+
+    private fun infoOutput(argument: String): String =
+        GradleRunner.create()
+            .withResourceDir("jvm")
+            .withPluginClasspath()
+            .withArguments("detektMain", "--info", argument)
+            .buildAndFail()
+            .output
+
     private fun String.normalizePaths(): String = replace("\\", "/")
+
+    private companion object {
+        const val SKIPPED_CHECK = "detektMain does not check for compiler errors"
+    }
 }

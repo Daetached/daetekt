@@ -24,13 +24,13 @@ plugins {
     id("com.github.gmazzo.buildconfig") version "6.1.2"
 }
 
-group = "dev.detekt"
+group = "me.daecole.daetekt"
 version = Versions.currentOrSnapshot()
 
 val jvmTarget = 8
 
-tapmoc {
-    java(jvmTarget)
+tasks.withType<JavaCompile>().configureEach {
+    options.release = jvmTarget
 }
 
 tasks.withType<KotlinJvmCompile>().configureEach {
@@ -38,6 +38,7 @@ tasks.withType<KotlinJvmCompile>().configureEach {
 }
 
 buildConfig {
+    packageName("dev.detekt.detekt_gradle_plugin")
     buildConfigField("DETEKT_VERSION", project.version.toString())
     buildConfigField("DETEKT_COMPILER_PLUGIN_VERSION", project.version.toString())
     buildConfigField("KOTLIN_IMPLEMENTATION_VERSION", libs.versions.kotlin.analysisApi.get())
@@ -52,7 +53,7 @@ detekt {
 
 dokka {
     dokkaSourceSets.configureEach {
-        apiVersion = "2.0"
+        apiVersion = "2.3"
 
         externalDocumentationLinks {
             create("gradle") {
@@ -79,6 +80,7 @@ testing {
         register<JvmTestSuite>("functionalTest") {
             dependencies {
                 implementation(libs.assertj.core)
+                implementation(libs.jetbrains.annotations)
                 implementation(project())
                 implementation(testFixtures(project()))
             }
@@ -91,6 +93,16 @@ testing {
                         val isAndroidSdkInstalled = providers.environmentVariable("ANDROID_SDK_ROOT").isPresent ||
                             providers.environmentVariable("ANDROID_HOME").isPresent
                         inputs.property("isAndroidSdkInstalled", isAndroidSdkInstalled).optional(true)
+                    }
+                }
+                @Suppress("MagicNumber")
+                setOf(17, 21, 25).forEach {
+                    register("functionalTestJvm$it") {
+                        testTask {
+                            javaLauncher = javaToolchains.launcherFor {
+                                languageVersion = JavaLanguageVersion.of(it)
+                            }
+                        }
                     }
                 }
             }
@@ -113,11 +125,12 @@ testing {
 
 kotlin {
     @OptIn(ExperimentalBuildToolsApi::class, ExperimentalKotlinGradlePluginApi::class)
-    compilerVersion = "2.4.21"
+    compilerVersion = "2.5.20-Beta1"
 
     compilerOptions {
-        apiVersion = KotlinVersion.KOTLIN_2_0
-        languageVersion = KotlinVersion.KOTLIN_2_0
+        jvmTarget = JvmTarget.JVM_1_8
+        apiVersion = KotlinVersion.KOTLIN_2_5
+        languageVersion = KotlinVersion.KOTLIN_2_5
         freeCompilerArgs.add("-Xwarning-level=DEPRECATED_LANGUAGE_VERSION:disabled")
     }
 
@@ -179,6 +192,7 @@ dependencies {
     }
 
     implementation(libs.sarif4k)
+    testFixturesImplementation(libs.jetbrains.annotations)
 
     testKitRuntimeOnly(libs.kotlin.gradle.plugin)
     testKitRuntimeOnly(libs.android.gradle.plugin)
@@ -196,19 +210,19 @@ dependencies {
 }
 
 gradlePlugin {
-    website = "https://detekt.dev"
-    vcsUrl = "https://github.com/detekt/detekt"
+    website = "https://github.com/Daetached/daetekt"
+    vcsUrl = "https://github.com/Daetached/daetekt"
     plugins {
-        register("dev.detekt.gradle.base") {
-            displayName = "Static code analysis for Kotlin - Base Plugin"
+        register("me.daecole.daetekt.base") {
+            displayName = "daetekt - Base Plugin"
             description = "Static code analysis for Kotlin - Base Plugin"
             implementationClass = "dev.detekt.gradle.plugin.DetektBasePlugin"
             compatibility {
                 features.configurationCache = true
             }
         }
-        register("dev.detekt") {
-            displayName = "Static code analysis for Kotlin"
+        register("me.daecole.daetekt") {
+            displayName = "daetekt"
             description = "Static code analysis for Kotlin"
             implementationClass = "dev.detekt.gradle.plugin.DetektPlugin"
             compatibility {
@@ -216,7 +230,7 @@ gradlePlugin {
             }
         }
         configureEach {
-            tags = listOf("kotlin", "detekt", "code-analysis", "linter", "codesmells", "android")
+            tags = listOf("kotlin", "daetekt", "detekt", "code-analysis", "linter", "codesmells", "android")
         }
     }
     // Source sets that require the Gradle TestKit dependency
@@ -307,7 +321,7 @@ tasks {
 
     check {
         dependsOn(
-            testing.suites.named("functionalTest"),
+            "functionalTest",
             testing.suites.named("functionalTestMinSupportedGradle"),
         )
     }

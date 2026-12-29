@@ -62,7 +62,7 @@ inline fun <reified T : KtExpression> KtExpression.isGuardClause(): Boolean {
 }
 
 fun <T : KtExpression> KtExpression.isIfConditionGuardClause(descendantExpr: T): Boolean {
-    val ifExpr = this as? KtIfExpression ?: return false
+    val ifExpr = ((this as? KtAnnotatedExpression)?.baseExpression ?: this) as? KtIfExpression ?: return false
     return ifExpr.`else` == null &&
         descendantExpr === ifExpr.then?.lastBlockStatementOrThis()
 }

@@ -1,15 +1,20 @@
 package dev.detekt.gradle
 
 import dev.detekt.detekt_gradle_plugin.BuildConfig
+import dev.detekt.gradle.extensions.CompiledCode
 import dev.detekt.gradle.extensions.DetektReportType
 import dev.detekt.gradle.extensions.DetektReports
 import dev.detekt.gradle.extensions.FailOnSeverity
+import dev.detekt.gradle.internal.AnalyzedCode
+import dev.detekt.gradle.internal.detektProcess
 import dev.detekt.gradle.invoke.AllRulesArgument
+import dev.detekt.gradle.invoke.AnalysisSessionsArgument
 import dev.detekt.gradle.invoke.ApiVersionArgument
 import dev.detekt.gradle.invoke.AutoCorrectArgument
 import dev.detekt.gradle.invoke.BasePathArgument
 import dev.detekt.gradle.invoke.BaselineArgumentOrEmpty
 import dev.detekt.gradle.invoke.BuildUponDefaultConfigArgument
+import dev.detekt.gradle.invoke.CacheArgument
 import dev.detekt.gradle.invoke.ClasspathArgument
 import dev.detekt.gradle.invoke.CliArgument
 import dev.detekt.gradle.invoke.ConfigArgument
@@ -31,6 +36,9 @@ import dev.detekt.gradle.invoke.MultiPlatformEnabledArgument
 import dev.detekt.gradle.invoke.NoJdkArgument
 import dev.detekt.gradle.invoke.OptInArguments
 import dev.detekt.gradle.invoke.ParallelArgument
+import dev.detekt.gradle.invoke.PluginPropertiesArgument
+import dev.detekt.gradle.invoke.ProfileArgument
+import dev.detekt.gradle.invoke.ValidateClasspathArgument
 import dev.detekt.gradle.plugin.isWorkerApiEnabled
 import org.gradle.api.Action
 import org.gradle.api.Incubating
@@ -42,6 +50,7 @@ import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.model.ReplacedBy
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
@@ -62,6 +71,7 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.options.Option
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 import org.gradle.workers.WorkerExecutor
+import java.io.File
 import javax.inject.Inject
 import kotlin.io.path.Path
 
@@ -77,6 +87,9 @@ abstract class Detekt @Inject constructor(
 
     @get:Classpath
     abstract val pluginClasspath: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val pluginProperties: MapProperty<String, String>
 
     @get:InputFiles // Why not InputFile? See https://github.com/gradle/gradle/issues/2016
     @get:Optional
@@ -119,6 +132,18 @@ abstract class Detekt @Inject constructor(
 
     @get:Internal
     abstract val parallel: Property<Boolean>
+
+    @get:Internal
+    abstract val analysisSessions: Property<Int>
+
+    @get:Internal
+    abstract val validateClasspath: Property<Boolean>
+
+    @get:Internal
+    abstract val trustCompilation: Property<Boolean>
+
+    @get:Nested
+    abstract val compiledCode: CompiledCode
 
     @get:Input
     abstract val disableDefaultRuleSets: Property<Boolean>
@@ -178,9 +203,19 @@ abstract class Detekt @Inject constructor(
     @get:Optional
     internal abstract val explicitApi: Property<String>
 
+    private val profileProperty = project.providers.gradleProperty(PROFILE_PROPERTY)
+
+    private val cacheProperty = project.providers.gradleProperty(CACHE_PROPERTY)
+
     init {
         group = LifecycleBasePlugin.VERIFICATION_GROUP
+        val profile = profileProperty
+        outputs.upToDateWhen { !profile.orNull.toBoolean() }
+        outputs.doNotCacheIf("$PROFILE_PROPERTY is set") { profile.orNull.toBoolean() }
     }
+
+    private val profileFile: File?
+        get() = buildFileIf(profileProperty, "reports/detekt/profile/$name.md")
 
     @get:Internal
     internal val arguments
@@ -199,6 +234,10 @@ abstract class Detekt @Inject constructor(
             DefaultReportArgument(reports.markdown),
             DebugArgument(debug.get()),
             ParallelArgument(parallel.get()),
+            AnalysisSessionsArgument(analysisSessions.get()),
+            ValidateClasspathArgument(validateClasspath.get() && !isAlreadyCompiled()),
+            CacheArgument(buildFileIf(cacheProperty, "detekt-cache/$name.bin")),
+            ProfileArgument(profileFile),
             BuildUponDefaultConfigArgument(buildUponDefaultConfig.get()),
             AllRulesArgument(allRules.get()),
             AutoCorrectArgument(autoCorrect.get()),
@@ -207,6 +246,7 @@ abstract class Detekt @Inject constructor(
                 minSeverity = failOnSeverity.get()
             ),
             BasePathArgument(basePath.orNull),
+            PluginPropertiesArgument(pluginProperties.get()),
             DisableDefaultRuleSetArgument(disableDefaultRuleSets.get()),
             FreeArgs(freeCompilerArgs.get()),
             OptInArguments(optIn.get()),
@@ -218,11 +258,35 @@ abstract class Detekt @Inject constructor(
             .plus("-no-stdlib")
             .plus("-no-reflect")
 
+    private fun isAlreadyCompiled(): Boolean {
+        if (!trustCompilation.get()) return false
+        val analyzed = AnalyzedCode(
+            sources = source.files,
+            libraries = libraries.files,
+            languageVersion = languageVersion.orNull,
+            apiVersion = apiVersion.orNull,
+            freeCompilerArgs = freeCompilerArgs.get(),
+        )
+        val difference = analyzed.differenceFrom(compiledCode)
+        logger.info(
+            if (difference == null) {
+                "$name does not check for compiler errors, because an earlier step compiled the same code."
+            } else {
+                "$name checks for compiler errors, because $difference."
+            }
+        )
+        return difference == null
+    }
+
     @InputFiles
     @SkipWhenEmpty
     @IgnoreEmptyDirectories
     @PathSensitive(PathSensitivity.RELATIVE)
     override fun getSource(): FileTree = super.getSource()
+
+    fun compiledCode(configure: Action<in CompiledCode>) {
+        configure.execute(compiledCode)
+    }
 
     fun reports(configure: Action<DetektReports>) {
         configure.execute(reports)
@@ -231,9 +295,10 @@ abstract class Detekt @Inject constructor(
     @TaskAction
     fun check() {
         if (debug.get()) printCliCommand()
+        profileFile?.let(::writeJavaArguments)
         if (providers.isWorkerApiEnabled()) {
             logger.info("Executing $name using Worker API")
-            val workQueue = workerExecutor.processIsolation()
+            val workQueue = workerExecutor.detektProcess()
 
             workQueue.submit(DetektWorkAction::class.java) { workParameters ->
                 workParameters.arguments.set(arguments)
@@ -251,6 +316,21 @@ abstract class Detekt @Inject constructor(
                 taskName = name
             )
         }
+    }
+
+    private fun buildFileIf(property: Provider<String>, path: String): File? =
+        if (property.orNull.toBoolean()) projectLayout.buildDirectory.file(path).get().asFile else null
+
+    private fun writeJavaArguments(profile: File) {
+        val java = listOf("-cp", (detektClasspath + pluginClasspath).asPath, "dev.detekt.cli.Main")
+        val detekt = arguments - ProfileArgument(profile).toArgument().toSet()
+        profile.parentFile.mkdirs()
+        profile.resolveSibling("$name.args").writeText(
+            (java + detekt).joinToString("\n") { argument ->
+                val escaped = argument.replace(Regex("""[\\"]"""), """\\$0""")
+                "\"$escaped\""
+            }
+        )
     }
 
     private fun printCliCommand() {
@@ -288,3 +368,5 @@ abstract class Detekt @Inject constructor(
 }
 
 private const val DRY_RUN_PROPERTY = "detekt-dry-run"
+private const val CACHE_PROPERTY = "detekt.cache"
+private const val PROFILE_PROPERTY = "detekt.profile"

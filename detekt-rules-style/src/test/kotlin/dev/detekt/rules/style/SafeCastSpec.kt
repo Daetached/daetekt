@@ -9,6 +9,21 @@ class SafeCastSpec {
     val subject = SafeCast(Config.empty)
 
     @Test
+    fun `reports a cast in an else if`() {
+        val code = """
+            fun test(element: Any, other: Any?): Any? =
+                if (other == null) {
+                    other
+                } else if (element is Number) {
+                    element
+                } else {
+                    null
+                }
+        """.trimIndent()
+        assertThat(subject.lint(code)).hasSize(1)
+    }
+
+    @Test
     fun `reports negated expression`() {
         val code = """
             fun test(element: Int) {

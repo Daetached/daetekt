@@ -128,6 +128,6 @@ class ReturnFromFinally(config: Config) :
 
     private fun KtFinallySection.returnsNonUnitType(): Boolean =
         analyze(finalExpression) {
-            finalExpression.expressionType?.classId != KaStandardTypeClassIds.UNIT
+            finalExpression.expressionType?.let { it.classId != KaStandardTypeClassIds.UNIT } == true
         }
 }

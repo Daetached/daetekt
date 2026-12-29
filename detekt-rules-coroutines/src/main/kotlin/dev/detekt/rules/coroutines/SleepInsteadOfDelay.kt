@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.rules.coroutines
 
 import com.intellij.psi.PsiElement
@@ -9,10 +11,11 @@ import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
+import org.jetbrains.kotlin.analysis.api.resolution.function
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulSymbol
-import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaNamedFunctionSymbol
@@ -23,7 +26,9 @@ import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtCallableReferenceExpression
 import org.jetbrains.kotlin.psi.KtExperimentalApi
 import org.jetbrains.kotlin.psi.KtExpression
+import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtLambdaExpression
+import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtProperty
 import org.jetbrains.kotlin.psi.KtValueArgument
@@ -31,6 +36,7 @@ import org.jetbrains.kotlin.psi.psiUtil.getParentOfType
 import org.jetbrains.kotlin.psi.psiUtil.getParentOfTypes
 import org.jetbrains.kotlin.psi.psiUtil.getParentOfTypesAndPredicate
 import org.jetbrains.kotlin.resolution.KtResolvable
+import org.jetbrains.kotlin.resolution.KtResolvableCall
 
 /**
  * Report usages of `Thread.sleep` in suspending functions and coroutine blocks. A thread can
@@ -59,17 +65,27 @@ class SleepInsteadOfDelay(config: Config) :
     ),
     RequiresAnalysisApi {
 
+    private var sleepNames: Set<String> = setOf(SLEEP)
+
+    override fun visit(root: KtFile) {
+        sleepNames = root.importDirectives
+            .filter { it.importedFqName?.shortName()?.asString() == SLEEP }
+            .mapNotNullTo(mutableSetOf(SLEEP)) { it.aliasName }
+        super.visit(root)
+    }
+
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
-        checkAndReport(expression)
+        checkAndReport(expression, expression.calleeExpression)
     }
 
     override fun visitCallableReferenceExpression(expression: KtCallableReferenceExpression) {
         super.visitCallableReferenceExpression(expression)
-        checkAndReport(expression)
+        checkAndReport(expression, expression.callableReference)
     }
 
-    private fun checkAndReport(expression: KtExpression) {
+    private fun checkAndReport(expression: KtExpression, callee: KtExpression?) {
+        if (callee is KtNameReferenceExpression && callee.getReferencedName() !in sleepNames) return
         analyze(expression) {
             if (expression.isThreadSleepFunction() && shouldReport(expression)) {
                 report(Finding(Entity.from(expression), SUSPEND_FUN_MESSAGE))
@@ -90,8 +106,8 @@ class SleepInsteadOfDelay(config: Config) :
             this.isSleepCallableRef()
         } else {
             @OptIn(KtExperimentalApi::class, KaExperimentalApi::class)
-            val symbol = resolveToCall()?.singleFunctionCallOrNull()?.symbol
-                ?: (this as? KtResolvable)?.resolveSuccessfulSymbol() as? KaCallableSymbol
+            val symbol = (this as? KtResolvableCall)?.tryResolveCall()?.single?.function?.symbol
+                ?: (this@isThreadSleepFunction as? KtResolvable)?.resolveSuccessfulSymbol() as? KaCallableSymbol
             symbol?.callableId?.asSingleFqName() == FqName("java.lang.Thread.sleep")
         }
     }
@@ -101,7 +117,7 @@ class SleepInsteadOfDelay(config: Config) :
     private fun getNearestParentForSuspension(psiElement: PsiElement): PsiElement? {
         fun KtValueArgument.isNearestParentForSuspension(): Boolean {
             val parent = this.getParentOfTypes(true, KtCallExpression::class.java) ?: return false
-            val functionCall = parent.resolveToCall()?.singleFunctionCallOrNull() ?: return false
+            val functionCall = parent.tryResolveCall()?.single?.function ?: return false
             val functionSymbol = functionCall.symbol as? KaNamedFunctionSymbol ?: return false
             val parameterSymbol = functionCall.valueArgumentMapping[getArgumentExpression()]?.symbol ?: return false
             return functionSymbol.isInline.not() || parameterSymbol.isNoinline || parameterSymbol.isCrossinline
@@ -134,7 +150,7 @@ class SleepInsteadOfDelay(config: Config) :
     private fun KtValueArgument.isSuspendAllowed(): Boolean {
         val parent = this.getParentOfTypes(true, KtCallExpression::class.java) ?: return false
         val argumentExpression = this.getArgumentExpression() ?: return false
-        val parameter = parent.resolveToCall()?.singleFunctionCallOrNull()?.valueArgumentMapping[argumentExpression]
+        val parameter = parent.tryResolveCall()?.single?.function?.valueArgumentMapping[argumentExpression]
         return parameter?.returnType?.isSuspendFunctionType == true
     }
 
@@ -154,6 +170,7 @@ class SleepInsteadOfDelay(config: Config) :
     }
 
     companion object {
+        private const val SLEEP = "sleep"
         private const val SUSPEND_FUN_MESSAGE =
             "This use of Thread.sleep() inside a suspend function should be replaced by delay()."
     }

@@ -17,6 +17,7 @@ import com.github.ajalt.clikt.parameters.options.multiple
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.validate
 import com.github.ajalt.clikt.parameters.types.enum
+import com.github.ajalt.clikt.parameters.types.int
 import com.github.ajalt.clikt.parameters.types.path
 import dev.detekt.tooling.api.spec.RulesSpec
 import dev.detekt.tooling.api.spec.RulesSpec.FailurePolicy.FailOnSeverity
@@ -119,11 +120,50 @@ class CliArgs : CoreCliktCommand(name = "detekt") {
         .path(mustExist = true, canBeFile = true, canBeDir = true)
         .splitBatch(pathSeparator)
 
+    private val pluginPropertyPairs: List<Pair<String, String>> by option(
+        "--plugin-property",
+        help = "A value for a plugin, written as key=value. Can be used more than once. " +
+            "Extensions of the plugin read it from their setup context.",
+    )
+        .convert {
+            val key = it.substringBefore("=", "")
+            if (key.isBlank()) fail("Plugin property $it must be written as key=value.")
+            key to it.substringAfter("=")
+        }
+        .multiple()
+
     val parallel: Boolean by option(
         "--parallel",
         help = "Enables parallel compilation and analysis of source files. " +
             "Do some benchmarks first before enabling this flag. " +
             "Heuristics show performance benefits starting from 2000 lines of Kotlin code.",
+    ).flag()
+
+    val analysisSessions: Int by option(
+        "--analysis-sessions",
+        help = "Number of threads that analyze files in 'full' analysis mode. They share one analysis session. " +
+            "Ignored in 'light' analysis mode and with --auto-correct.",
+    )
+        .int()
+        .default(1)
+        .validate { if (it < 1) fail("Value passed to --analysis-sessions must be at least 1.") }
+
+    val cache: Path? by option(
+        "--cache",
+        help = "Keeps the findings of every file in the given file and takes them from there in the next run. " +
+            "Only files affected by a change are analyzed again. Ignored with --auto-correct.",
+    ).path()
+
+    val profile: Path? by option(
+        "--profile",
+        help = "Writes a report on where this run spends time and what holds its memory to the given file.",
+    ).path()
+
+    val skipClasspathValidation: Boolean by option(
+        "--skip-classpath-validation",
+        help = "Skips the check for compiler errors that 'full' analysis mode runs before the rules. " +
+            "Saves time when the sources are known to compile against the given classpath. " +
+            "With this flag a broken classpath is not reported and rules can miss findings without a warning.",
     ).flag()
 
     val baseline: Path? by option(
@@ -275,6 +315,9 @@ class CliArgs : CoreCliktCommand(name = "detekt") {
         name = "freeCompilerArgs",
         help = "Options to pass to the Kotlin compiler.",
     ).multiple()
+
+    val pluginProperties: Map<String, String>
+        get() = pluginPropertyPairs.toMap()
 
     val failurePolicy: RulesSpec.FailurePolicy
         get() {

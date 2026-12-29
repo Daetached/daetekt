@@ -13,6 +13,10 @@ private const val ANALYSIS_MODE = "--analysis-mode"
 private const val CONFIG_PARAMETER = "--config"
 private const val BASELINE_PARAMETER = "--baseline"
 private const val PARALLEL_PARAMETER = "--parallel"
+private const val ANALYSIS_SESSIONS_PARAMETER = "--analysis-sessions"
+private const val PROFILE_PARAMETER = "--profile"
+private const val CACHE_PARAMETER = "--cache"
+private const val SKIP_CLASSPATH_VALIDATION_PARAMETER = "--skip-classpath-validation"
 private const val DISABLE_DEFAULT_RULESETS_PARAMETER = "--disable-default-rulesets"
 private const val BUILD_UPON_DEFAULT_CONFIG_PARAMETER = "--build-upon-default-config"
 private const val AUTO_CORRECT_PARAMETER = "--auto-correct"
@@ -27,6 +31,7 @@ private const val LANGUAGE_VERSION_PARAMETER = "--language-version"
 private const val JVM_TARGET_PARAMETER = "--jvm-target"
 private const val JDK_HOME_PARAMETER = "--jdk-home"
 private const val BASE_PATH_PARAMETER = "--base-path"
+private const val PLUGIN_PROPERTY_PARAMETER = "--plugin-property"
 private const val OPT_IN_PARAMETER = "-opt-in"
 private const val NO_JDK_PARAMETER = "-no-jdk"
 private const val MULTIPLATFORM_ENABLED_PARAMETER = "-Xmulti-platform"
@@ -115,16 +120,26 @@ internal data class FreeArgs(val args: List<String>) : CliArgument {
 }
 
 internal data class FriendPathArgs(val fileCollection: FileCollection) : CliArgument {
-    override fun toArgument() =
-        if (!fileCollection.isEmpty) {
-            listOf(FRIEND_PATHS_PARAMETER, fileCollection.joinToString(",") { it.absolutePath })
-        } else {
+    override fun toArgument(): List<String> {
+        val existing = fileCollection.files.filter(File::exists)
+        return if (existing.isEmpty()) {
             emptyList()
+        } else {
+            listOf(FRIEND_PATHS_PARAMETER, existing.joinToString(",") { it.absolutePath })
         }
+    }
 }
 
 internal data class BasePathArgument(val basePath: String?) : CliArgument {
     override fun toArgument() = basePath?.let { listOf(BASE_PATH_PARAMETER, it) }.orEmpty()
+}
+
+internal data class PluginPropertiesArgument(val properties: Map<String, String>) : CliArgument {
+    override fun toArgument(): List<String> =
+        properties.toSortedMap().flatMap { (key, value) ->
+            require(key.isNotBlank() && "=" !in key) { "The plugin property name $key must not be blank or contain =." }
+            listOf(PLUGIN_PROPERTY_PARAMETER, "$key=$value")
+        }
 }
 
 internal data class FailOnSeverityArgument(val ignoreFailures: Boolean, val minSeverity: FailOnSeverity) :
@@ -151,6 +166,24 @@ internal sealed class BoolCliArgument(open val value: Boolean, val configSwitch:
 internal data class DebugArgument(override val value: Boolean) : BoolCliArgument(value, DEBUG_PARAMETER)
 
 internal data class ParallelArgument(override val value: Boolean) : BoolCliArgument(value, PARALLEL_PARAMETER)
+
+internal data class AnalysisSessionsArgument(val count: Int) : CliArgument {
+    override fun toArgument(): List<String> {
+        require(count >= 1) { "analysisSessions must be at least 1 but was $count." }
+        return if (count > 1) listOf(ANALYSIS_SESSIONS_PARAMETER, count.toString()) else emptyList()
+    }
+}
+
+internal data class ValidateClasspathArgument(val validate: Boolean) :
+    BoolCliArgument(!validate, SKIP_CLASSPATH_VALIDATION_PARAMETER)
+
+internal data class CacheArgument(val file: File?) : CliArgument {
+    override fun toArgument(): List<String> = file?.let { listOf(CACHE_PARAMETER, it.absolutePath) }.orEmpty()
+}
+
+internal data class ProfileArgument(val file: File?) : CliArgument {
+    override fun toArgument(): List<String> = file?.let { listOf(PROFILE_PARAMETER, it.absolutePath) }.orEmpty()
+}
 
 internal data class DisableDefaultRuleSetArgument(override val value: Boolean) :
     BoolCliArgument(value, DISABLE_DEFAULT_RULESETS_PARAMETER)

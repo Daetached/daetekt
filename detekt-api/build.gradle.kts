@@ -5,13 +5,14 @@ plugins {
     id("module")
     id("public-api")
     id("java-test-fixtures")
-    id("dev.drewhamilton.poko") version "0.23.2"
     id("com.github.gmazzo.buildconfig") version "6.1.2"
 }
 
 dependencies {
-    compileOnlyApi(libs.kotlin.analysisApiSurface)
-    compileOnlyApi(libs.kotlin.analysisApiIntellijApiSurfaceComponents)
+    api(libs.kotlin.analysisApiSurface)
+    api(libs.kotlin.analysisApiIntellijApiSurfaceComponents)
+
+    runtimeOnly(libs.kotlin.analysisApiImplementation)
 
     testImplementation(projects.detektTest)
     testImplementation(projects.detektTestUtils)
@@ -26,6 +27,7 @@ detekt {
 }
 
 buildConfig {
+    packageName("dev.detekt.detekt_api")
     buildConfigField("DETEKT_VERSION", Versions.DETEKT)
     buildConfigField("KOTLIN_IMPLEMENTATION_VERSION", libs.versions.kotlin.analysisApi.get())
 }

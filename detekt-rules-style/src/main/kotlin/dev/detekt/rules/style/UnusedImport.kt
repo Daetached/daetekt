@@ -9,7 +9,6 @@ import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
 import dev.detekt.api.config
-import dev.detekt.psi.isPartOf
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulSymbol
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulSymbols
@@ -60,6 +59,7 @@ class UnusedImport(config: Config) :
     private class UnusedImportVisitor(private val additionalOperatorSet: List<String>) : DetektVisitor() {
         private var currentPackage: FqName? = null
         private var imports: List<KtImportDirective>? = null
+        private var headerDepth = 0
         private val namedReferences = mutableSetOf<KtReferenceExpression>()
         private val staticReferences = mutableSetOf<KtReferenceExpression>()
         private val namedReferencesInKDoc = mutableSetOf<String>()
@@ -69,13 +69,23 @@ class UnusedImport(config: Config) :
         }
         private val staticReferencesAsString: Set<String> by lazy {
             staticReferences
-                .filterNot { it.isNeverImported() }
+                .filter { it.text.trim('`') in importNames }
+                .filterNot { reference ->
+                    analyze(reference) {
+                        @OptIn(KaExperimentalApi::class)
+                        reference.resolveSuccessfulSymbol().isNeverImported()
+                    }
+                }
                 .mapTo(mutableSetOf()) { it.text.trim('`') }
         }
         private val importableNamedReferences: Map<KtReferenceExpression, Set<FqName>> by lazy {
             namedReferences
+                .filter { it.text.trim('`') in importNames }
                 .mapNotNull { reference -> reference.importFqNamesOrNull()?.let { reference to it } }
                 .toMap()
+        }
+        private val importNames: Set<String> by lazy {
+            imports.orEmpty().flatMapTo(mutableSetOf()) { listOfNotNull(it.identifier(), it.aliasName) }
         }
         private val fqNames: Set<FqName> by lazy {
             importableNamedReferences.values.flatMapTo(mutableSetOf()) { it }
@@ -96,7 +106,7 @@ class UnusedImport(config: Config) :
             fun KtImportDirective.isFromSamePackage() = importedFqName?.parent() == currentPackage && alias == null
 
             fun KtImportDirective.isNotUsed(): Boolean {
-                if (aliasName in (namedReferencesInKDoc + namedReferencesAsString)) return false
+                if (aliasName in namedReferencesInKDoc || aliasName in namedReferencesAsString) return false
                 val identifier = identifier()
                 if (identifier in namedReferencesInKDoc || identifier in staticReferencesAsString) return false
                 val fqNameUsed = importPath?.fqName in fqNames || resolvedImportFqNames().any { it in fqNames }
@@ -110,7 +120,15 @@ class UnusedImport(config: Config) :
 
         override fun visitPackageDirective(directive: KtPackageDirective) {
             currentPackage = directive.fqName
+            headerDepth++
             super.visitPackageDirective(directive)
+            headerDepth--
+        }
+
+        override fun visitImportDirective(importDirective: KtImportDirective) {
+            headerDepth++
+            super.visitImportDirective(importDirective)
+            headerDepth--
         }
 
         override fun visitImportList(importList: KtImportList) {
@@ -131,7 +149,7 @@ class UnusedImport(config: Config) :
 
         override fun visitReferenceExpression(expression: KtReferenceExpression) {
             expression
-                .takeIf { !it.isPartOf<KtImportDirective>() && !it.isPartOf<KtPackageDirective>() }
+                .takeIf { headerDepth == 0 }
                 ?.takeIf { it.children.isEmpty() }
                 ?.run {
                     if (this.isDotReceiver()) {
@@ -218,23 +236,17 @@ class UnusedImport(config: Config) :
                 if (symbol.isNeverImported()) null else symbol?.fqNamesForImport.orEmpty()
             }
 
-        private fun KtReferenceExpression.isNeverImported(): Boolean =
-            analyze(this) {
-                @OptIn(KaExperimentalApi::class)
-                resolveSuccessfulSymbol().isNeverImported()
-            }
-
         private fun KaSymbol?.isNeverImported(): Boolean =
             this is KaValueParameterSymbol ||
                 this is KaTypeParameterSymbol ||
                 this?.location == KaSymbolLocation.LOCAL
 
-        @OptIn(KaExperimentalApi::class)
         private fun KtImportDirective.resolvedImportFqNames(): Set<FqName> {
             val selector =
                 importedReference?.getQualifiedElementSelector() as? KtReferenceExpression
                     ?: return emptySet()
             return analyze(selector) {
+                @OptIn(KaExperimentalApi::class)
                 selector.resolveSuccessfulSymbols().flatMapTo(mutableSetOf()) { it.fqNamesForImport }
             }
         }
@@ -254,6 +266,7 @@ class UnusedImport(config: Config) :
                 "times",
                 "div",
                 "mod",
+                "rem",
                 "rangeTo",
                 "rangeUntil",
                 "contains",
@@ -265,6 +278,7 @@ class UnusedImport(config: Config) :
                 "timesAssign",
                 "divAssign",
                 "modAssign",
+                "remAssign",
                 "equals",
                 "compareTo",
                 "iterator",

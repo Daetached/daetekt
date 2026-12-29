@@ -47,6 +47,39 @@ class LeakingSessionBoundTypeSpec(private val env: KotlinEnvironmentContainer) {
     }
 
     @Test
+    fun `another lambda inside analyze does not trigger the rule again`() {
+        val findings = rule.lintWithContext(
+            env,
+            """
+                $DEFINITIONS
+
+                val result = analyze(element) {
+                    val other = { 1 }
+                    Unit as KaType
+                }
+            """.trimIndent(),
+        )
+
+        assertThat(findings).hasSize(1)
+    }
+
+    @Test
+    fun `the analyze function of the session package triggers the rule`() {
+        val findings = rule.lintWithContext(
+            env,
+            """
+                $DEFINITIONS
+
+                val result = org.jetbrains.kotlin.analysis.api.session.analyze(element) {
+                    Unit as KaType
+                }
+            """.trimIndent(),
+        )
+
+        assertThat(findings).hasSize(1)
+    }
+
+    @Test
     fun `returning nullable KaType triggers the rule`() {
         val findings = rule.lintWithContext(
             env,

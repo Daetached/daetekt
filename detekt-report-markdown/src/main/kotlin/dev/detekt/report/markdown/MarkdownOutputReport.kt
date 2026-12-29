@@ -55,7 +55,7 @@ class MarkdownOutputReport : OutputReport {
             h2 { "Complexity Report" }
             renderComplexity(getComplexityMetrics(detektion))
 
-            renderIssues(detektion.issues.filterNot { it.suppressed }, basePath)
+            renderIssues(detektion.issues.filterNot { it.suppressed }, SourceFiles(basePath))
             emptyLine()
 
             paragraph {
@@ -79,6 +79,13 @@ class MarkdownOutputReport : OutputReport {
         }
 }
 
+private class SourceFiles(private val basePath: Path) {
+    private val linesByFile = HashMap<Path, List<String>?>()
+
+    fun linesOf(path: Path): List<String>? =
+        linesByFile.getOrPut(path) { basePath.resolve(path).toFile().takeIf { it.exists() }?.readLines() }
+}
+
 private fun MarkdownContent.renderMetrics(metrics: Collection<ProjectMetric>) {
     list {
         metrics.forEach { item { "%,d ${it.type}".format(Locale.ROOT, it.value) } }
@@ -91,17 +98,17 @@ private fun MarkdownContent.renderComplexity(complexityReport: List<String>) {
     }
 }
 
-private fun MarkdownContent.renderGroup(issues: List<Issue>, basePath: Path) {
+private fun MarkdownContent.renderGroup(issues: List<Issue>, files: SourceFiles) {
     issues
         .groupBy { it.ruleInstance }
         .toList()
         .sortedBy { (ruleInstance, _) -> ruleInstance.id }
         .forEach { (ruleInstance, ruleIssues) ->
-            renderRule(ruleInstance, ruleIssues, basePath)
+            renderRule(ruleInstance, ruleIssues, files)
         }
 }
 
-private fun MarkdownContent.renderRule(ruleInstance: RuleInstance, issues: List<Issue>, basePath: Path) {
+private fun MarkdownContent.renderRule(ruleInstance: RuleInstance, issues: List<Issue>, files: SourceFiles) {
     val ruleId = ruleInstance.id
     val ruleSetId = ruleInstance.ruleSetId.value
     h3 { "$ruleSetId, $ruleId (%,d)".format(Locale.ROOT, issues.size) }
@@ -119,12 +126,12 @@ private fun MarkdownContent.renderRule(ruleInstance: RuleInstance, issues: List<
                 )
             )
             .forEach {
-                item { renderIssue(it, basePath) }
+                item { renderIssue(it, files) }
             }
     }
 }
 
-private fun MarkdownContent.renderIssues(issues: List<Issue>, basePath: Path) {
+private fun MarkdownContent.renderIssues(issues: List<Issue>, files: SourceFiles) {
     val total = issues.count()
 
     h2 { "Issues (%,d)".format(Locale.ROOT, total) }
@@ -134,11 +141,11 @@ private fun MarkdownContent.renderIssues(issues: List<Issue>, basePath: Path) {
         .toList()
         .sortedBy { (group, _) -> group.value }
         .forEach { (_, groupIssues) ->
-            renderGroup(groupIssues, basePath)
+            renderGroup(groupIssues, files)
         }
 }
 
-private fun MarkdownContent.renderIssue(issue: Issue, basePath: Path): String {
+private fun MarkdownContent.renderIssue(issue: Issue, files: SourceFiles): String {
     val filePath = issue.location.path
     val location =
         "${filePath.invariantSeparatorsPathString}:${issue.location.source.line}:${issue.location.source.column}"
@@ -149,12 +156,7 @@ private fun MarkdownContent.renderIssue(issue: Issue, basePath: Path): String {
         ""
     }
 
-    val absoluteFile = basePath.resolve(issue.location.path).toFile()
-    val snippet = if (absoluteFile.exists()) {
-        absoluteFile.useLines { snippetCode(it, issue.location.source) }
-    } else {
-        null
-    }
+    val snippet = files.linesOf(filePath)?.let { snippetCode(it.asSequence(), issue.location.source) }
 
     return listOfNotNull("${issue.severity.name}: $location", message, snippet).joinToString("\n")
 }

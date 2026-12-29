@@ -10,6 +10,17 @@ private const val FORBIDDEN_NAME = "forbiddenName"
 class ForbiddenClassNameSpec {
 
     @Test
+    fun `reports a nested class but not an enum entry`() {
+        val code = """
+            class Outer {
+                class Manager
+                enum class Kind { Manager }
+            }
+        """.trimIndent()
+        assertThat(ForbiddenClassName(TestConfig(FORBIDDEN_NAME to listOf("Manager"))).lint(code)).hasSize(1)
+    }
+
+    @Test
     fun `should report classes with exactly matching forbidden names`() {
         val code = """
             class Manager {} // violation

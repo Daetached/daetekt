@@ -53,6 +53,17 @@ class ForbiddenOptInSpec(val env: KotlinEnvironmentContainer) {
     }
 
     @Test
+    fun `should report a forbidden opt-in with a fully qualified name`() {
+        val code = """
+            @OptIn(annotations.ForbiddenApi::class)
+            fun main() {}
+        """.trimIndent()
+        val findings = ForbiddenOptIn(optInConfig).lintWithContext(env, code, ANNOTAION_DECLARATIONS)
+
+        assertThat(findings).hasSize(1)
+    }
+
+    @Test
     fun `should report single forbidden opt-in without a stating a reason`() {
         val code = """
             import annotations.*

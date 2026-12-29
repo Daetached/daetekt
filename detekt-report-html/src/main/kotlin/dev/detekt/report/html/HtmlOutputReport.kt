@@ -49,6 +49,7 @@ class HtmlOutputReport : OutputReport {
     override val id: String = "html"
 
     private lateinit var basePath: Path
+    private val linesByFile = HashMap<Path, List<String>?>()
     override fun init(context: SetupContext) {
         super.init(context)
         basePath = context.basePath
@@ -162,11 +163,12 @@ class HtmlOutputReport : OutputReport {
             span("message") { text(issue.message) }
         }
 
-        val absoluteFile = basePath.resolve(issue.location.path).toFile()
-        if (absoluteFile.exists()) {
-            absoluteFile.useLines {
-                snippetCode(issue.ruleInstance.id, it, issue.location.source, issue.location.text.length())
-            }
+        val lines = linesByFile.getOrPut(issue.location.path) {
+            basePath.resolve(issue.location.path).toFile().takeIf { it.exists() }?.readLines()
+        }
+        if (lines != null) {
+            val length = issue.location.text.length()
+            snippetCode(issue.ruleInstance.id, lines.asSequence(), issue.location.source, length)
         }
     }
 

@@ -9,6 +9,16 @@ class ExplicitGarbageCollectionCallSpec {
     private val subject = ExplicitGarbageCollectionCall(Config.empty)
 
     @Test
+    fun `reports a garbage collector call inside another call`() {
+        val code = """
+            fun f() {
+                run { System.gc() }
+            }
+        """.trimIndent()
+        assertThat(subject.lint(code)).hasSize(1)
+    }
+
+    @Test
     fun `reports garbage collector calls`() {
         val code = """
             fun f() {

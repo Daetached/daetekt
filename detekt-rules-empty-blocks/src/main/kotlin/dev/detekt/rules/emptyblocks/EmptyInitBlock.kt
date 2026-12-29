@@ -11,6 +11,8 @@ import org.jetbrains.kotlin.psi.KtClassInitializer
 class EmptyInitBlock(config: Config) : EmptyRule(config) {
 
     override fun visitClassInitializer(initializer: KtClassInitializer) {
+        super.visitClassInitializer(initializer)
+
         initializer.body?.addFindingIfBlockExprIsEmpty()
     }
 }

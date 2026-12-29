@@ -55,6 +55,8 @@ class SuspendFunWithCoroutineScopeReceiver(config: Config) :
     RequiresAnalysisApi {
 
     override fun visitNamedFunction(function: KtNamedFunction) {
+        super.visitNamedFunction(function)
+
         checkReceiver(function)
     }
 

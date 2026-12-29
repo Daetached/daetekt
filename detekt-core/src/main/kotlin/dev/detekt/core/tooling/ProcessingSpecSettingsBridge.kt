@@ -11,28 +11,56 @@ import dev.detekt.core.config.validation.DeprecatedRule
 import dev.detekt.core.config.validation.loadDeprecations
 import dev.detekt.core.util.PerformanceMonitor
 import dev.detekt.core.util.PerformanceMonitor.Phase
+import dev.detekt.core.util.Profiler
+import dev.detekt.core.util.ProgressFile
 import dev.detekt.tooling.api.spec.ProcessingSpec
 import dev.detekt.utils.openSafeStream
+import java.io.IOException
+import java.nio.file.Path
+import kotlin.io.path.createParentDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.isReadable
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.reader
+import kotlin.io.path.writeText
 
 internal fun <R> ProcessingSpec.withSettings(execute: ProcessingSettings.() -> R): R {
-    val monitor = PerformanceMonitor()
-    val configuration = monitor.measure(Phase.LoadConfig) {
-        workaroundConfiguration(loadConfiguration())
-    }
-    val settings = monitor.measure(Phase.CreateSettings) {
-        ProcessingSettings(this, configuration, monitor)
-    }
-    val result = settings.use { execute(it) }
-    if (loggingSpec.debug) {
-        for ((phase, duration) in monitor.allFinished()) {
-            settings.debug { "Phase $phase took $duration" }
+    val profileOutput = executionSpec.profileOutput?.createParentDirectories()
+    val profiler = if (profileOutput == null) Profiler.disabled else Profiler(profileOutput)
+    val progress = ProgressFile.fromSystemProperties()
+    val monitor = PerformanceMonitor(profiler, progress)
+    try {
+        val configuration = monitor.measure(Phase.LoadConfig) {
+            workaroundConfiguration(loadConfiguration())
         }
+        val settings = monitor.measure(Phase.CreateSettings) {
+            ProcessingSettings(this, configuration, monitor)
+        }
+        val result = settings.use { execute(it) }
+        if (loggingSpec.debug) {
+            for ((phase, duration) in monitor.allFinished()) {
+                settings.debug { "Phase $phase took $duration" }
+            }
+        }
+        return result
+    } finally {
+        if (profileOutput != null) {
+            progress.phase("WriteProfile")
+            writeProfile(profiler, profileOutput)
+        }
+        progress.phase("Done")
     }
-    return result
+}
+
+private fun ProcessingSpec.writeProfile(profiler: Profiler, output: Path) {
+    try {
+        val report = checkNotNull(profiler.report())
+        output.writeText(report.render())
+        report.summary.forEach { loggingSpec.outputChannel.appendLine(it) }
+        loggingSpec.outputChannel.appendLine("Profile written to ${output.toUri()}")
+    } catch (error: IOException) {
+        loggingSpec.errorChannel.appendLine("The profile could not be written to $output: $error")
+    }
 }
 
 internal fun ProcessingSpec.loadConfiguration(): Config =

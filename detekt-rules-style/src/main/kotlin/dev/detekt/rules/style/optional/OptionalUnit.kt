@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.rules.style.optional
 
 import dev.detekt.api.Config
@@ -6,15 +8,16 @@ import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
 import dev.detekt.psi.isOverride
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaIdeApi
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.components.computeMissingCases
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
 import org.jetbrains.kotlin.analysis.api.expressions.expressionType
 import org.jetbrains.kotlin.analysis.api.expressions.isUsedAsExpression
 import org.jetbrains.kotlin.analysis.api.resolution.KaCallableMemberCall
-import org.jetbrains.kotlin.analysis.api.resolution.singleCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.types.KaStandardTypeClassIds
 import org.jetbrains.kotlin.analysis.api.types.KaTypeParameterType
@@ -30,6 +33,7 @@ import org.jetbrains.kotlin.psi.KtTypeReference
 import org.jetbrains.kotlin.psi.KtWhenExpression
 import org.jetbrains.kotlin.psi.psiUtil.isPublic
 import org.jetbrains.kotlin.psi.psiUtil.siblings
+import org.jetbrains.kotlin.resolution.KtResolvableCall
 import org.jetbrains.kotlin.utils.addToStdlib.firstIsInstanceOrNull
 
 /**
@@ -73,16 +77,18 @@ class OptionalUnit(config: Config) :
     }
 
     override fun visitBlockExpression(expression: KtBlockExpression) {
-        val statements = expression.statements
-        val lastStatement = statements.lastOrNull() ?: return
+        val units = expression.statements.filter { it is KtNameReferenceExpression && it.text == UNIT }
+        if (units.isNotEmpty()) reportUnusedUnits(expression, units)
 
+        super.visitBlockExpression(expression)
+    }
+
+    private fun reportUnusedUnits(expression: KtBlockExpression, units: List<KtExpression>) {
         analyze(expression) {
-            statements
+            units
                 .filter {
                     when {
-                        it !is KtNameReferenceExpression || it.text != UNIT -> false
-
-                        it != lastStatement -> true
+                        it != expression.statements.last() -> true
 
                         !it.isUsedAsExpression -> true
 
@@ -102,8 +108,6 @@ class OptionalUnit(config: Config) :
                     )
                 }
         }
-
-        super.visitBlockExpression(expression)
     }
 
     @OptIn(KaIdeApi::class)
@@ -149,11 +153,10 @@ class OptionalUnit(config: Config) :
         "The function ${function.name} defines a return type of Unit. This is unnecessary and can safely be removed."
 
     private fun KtExpression.isGenericOrNothingType(): Boolean {
+        val resolvable = this as? KtResolvableCall
         analyze(this) {
-            val isGenericType = resolveToCall()
-                ?.singleCallOrNull<KaCallableMemberCall<*, *>>()
-                ?.symbol
-                ?.returnType is KaTypeParameterType
+            val call = resolvable?.tryResolveCall()?.single as? KaCallableMemberCall<*, *>
+            val isGenericType = call?.symbol?.returnType is KaTypeParameterType
             val isNothingType = expressionType?.classId == KaStandardTypeClassIds.NOTHING
             // Either the function initializer returns Nothing or it is a generic function
             // into which Unit is passed, but not both.

@@ -5,6 +5,7 @@ import dev.detekt.api.Entity
 import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
+import org.jetbrains.kotlin.analysis.api.KaContextParameterApi
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.renderer.base.annotations.KaRendererAnnotationsFilter
@@ -100,6 +101,7 @@ class IgnoredJavaDefaultMethod(config: Config) :
         }
     }
 
+    @OptIn(KaContextParameterApi::class)
     context(_: KaSession)
     private fun reportIgnoredDefaultMethods(
         entry: KtDelegatedSuperTypeEntry,
@@ -152,7 +154,7 @@ class IgnoredJavaDefaultMethod(config: Config) :
     // Overloads that differ only in nullability or in a type parameter bound still share a
     // signature. The whole declaration spells both out. Annotations are left out: they render on
     // their own line, and a message has to stay on one.
-    @OptIn(KaExperimentalApi::class)
+    @OptIn(KaExperimentalApi::class, KaContextParameterApi::class)
     context(_: KaSession)
     private fun declarationOf(symbol: KaNamedFunctionSymbol): String =
         symbol.render(
@@ -163,6 +165,7 @@ class IgnoredJavaDefaultMethod(config: Config) :
 
     // A Java parameter is a flexible type, which has no symbol of its own; the bound does.
     // Type arguments are rendered too, so `Array<String>` and `Array<Int>` stay distinct.
+    @OptIn(KaContextParameterApi::class)
     context(_: KaSession)
     private fun typeName(type: KaType): String {
         val bounded = type.lowerBoundIfFlexible()
@@ -179,6 +182,7 @@ class IgnoredJavaDefaultMethod(config: Config) :
 
     // Kotlin maps its own collection types onto java.util ones without a Java type in the
     // hierarchy, so requiring a Java-declared interface here keeps them out.
+    @OptIn(KaContextParameterApi::class)
     context(_: KaSession)
     private fun hasJavaDeclaredAncestor(type: KaType): Boolean =
         (sequenceOf(type) + type.allSupertypes).any { supertype ->
@@ -190,6 +194,7 @@ class IgnoredJavaDefaultMethod(config: Config) :
     // The original turns Kotlin as soon as anything in Kotlin overrides the method, and a
     // generated delegating member drops out on its own DELEGATED origin.
     // Public and not abstract leaves out the Java 9 private interface methods.
+    @OptIn(KaContextParameterApi::class)
     context(_: KaSession)
     private fun isIgnoredJavaDefault(symbol: KaNamedFunctionSymbol): Boolean =
         symbol.fakeOverrideOriginal.isDeclaredInJava() &&

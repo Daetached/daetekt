@@ -9,6 +9,16 @@ class UnnecessaryTemporaryInstantiationSpec {
     val subject = UnnecessaryTemporaryInstantiation(Config.empty)
 
     @Test
+    fun `reports an instantiation inside another call`() {
+        val code = """
+            fun f() {
+                println(Integer(1).toString())
+            }
+        """.trimIndent()
+        assertThat(subject.lint(code)).hasSize(1)
+    }
+
+    @Test
     fun `temporary instantiation for conversion`() {
         val code = "val i = Integer(1).toString()"
         assertThat(subject.lint(code)).hasSize(1)

@@ -11,7 +11,6 @@ import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
 import dev.detekt.api.config
-import org.jetbrains.kotlin.K1Deprecation
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.resolution.resolveSuccessfulSymbol
@@ -31,9 +30,6 @@ import org.jetbrains.kotlin.psi.KtValueArgumentList
 import org.jetbrains.kotlin.psi.KtVariableDeclaration
 import org.jetbrains.kotlin.psi.psiUtil.getChildrenOfType
 import org.jetbrains.kotlin.resolution.KtResolvable
-import org.jetbrains.kotlin.resolve.source.getPsi
-import org.jetbrains.kotlin.resolve.source.toSourceElement
-import org.jetbrains.kotlin.utils.addIfNotNull
 
 /**
  * An unused variable can be removed to simplify the source file.
@@ -79,8 +75,11 @@ private class UnusedVariableVisitor(private val allowedNames: Regex) : DetektVis
 
     private val variables = mutableMapOf<PsiElement, KtNamedDeclaration>()
     private val usedVariables = mutableSetOf<PsiElement>()
+    private val nameReferences = mutableListOf<KtNameReferenceExpression>()
+    private val argumentExpressions = mutableListOf<KtExpression>()
 
     fun getUnusedReports(): List<Finding> {
+        resolveUsages()
         val unusedVariableNames = variables
             .filterKeys { it !in usedVariables }
 
@@ -120,22 +119,30 @@ private class UnusedVariableVisitor(private val allowedNames: Regex) : DetektVis
         super.visitReferenceExpression(expression)
 
         when (expression) {
-            is KtNameReferenceExpression -> {
-                analyze(expression) {
-                    usedVariables.addIfNotNull(expression.resolveToLocalVariableSymbol()?.psi)
-                }
-            }
+            is KtNameReferenceExpression -> nameReferences += expression
 
-            is KtCallExpression -> {
-                val arguments = expression.getChildrenOfType<KtValueArgumentList>().flatMap { it.arguments }
-                if (arguments.isNotEmpty()) {
-                    analyze(expression) {
-                        arguments.forEach {
-                            usedVariables.addIfNotNull(it.getArgumentExpression()?.resolveToLocalVariableSymbol()?.psi)
-                        }
-                    }
-                }
-            }
+            is KtCallExpression ->
+                argumentExpressions += expression.getChildrenOfType<KtValueArgumentList>()
+                    .flatMap { it.arguments }
+                    .mapNotNull { it.getArgumentExpression() }
+        }
+    }
+
+    private fun resolveUsages() {
+        if (variables.isEmpty()) return
+        val byName = variables.entries.groupBy({ it.value.nameAsSafeName.identifier }, { it.key })
+        nameReferences.forEach { reference ->
+            val named = byName[reference.getReferencedName()].orEmpty()
+            if (named.any { it !in usedVariables }) markUsed(reference)
+        }
+        argumentExpressions.forEach { argument ->
+            if (argument !is KtNameReferenceExpression && usedVariables.size < variables.size) markUsed(argument)
+        }
+    }
+
+    private fun markUsed(expression: KtExpression) {
+        analyze(expression) {
+            expression.resolveToLocalVariableSymbol()?.psi?.let { if (it in variables) usedVariables.add(it) }
         }
     }
 
@@ -145,9 +152,6 @@ private class UnusedVariableVisitor(private val allowedNames: Regex) : DetektVis
         (this as? KtResolvable)?.resolveSuccessfulSymbol() as? KaVariableSymbol
 
     private fun registerNewDeclaration(declaration: KtNamedDeclaration) {
-        @OptIn(K1Deprecation::class)
-        declaration.toSourceElement().getPsi()?.also {
-            variables[it] = declaration
-        }
+        variables[declaration] = declaration
     }
 }

@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.rules.standardlibrary
 
 import dev.detekt.api.Config
@@ -9,10 +11,12 @@ import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
 import dev.detekt.api.config
 import dev.detekt.psi.FunctionMatcher
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
-import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.function
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.allOverriddenSymbols
@@ -61,6 +65,10 @@ class NestedScopeFunctions(config: Config) :
     )
     private val functions: List<FunctionMatcher> by config(DEFAULT_FUNCTIONS) {
         it.toSet().map(FunctionMatcher::fromFunctionSignature)
+    }
+
+    private val functionNames: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
+        functions.mapTo(HashSet()) { it.simpleName }
     }
 
     override fun visitNamedFunction(function: KtNamedFunction) {
@@ -119,12 +127,9 @@ class NestedScopeFunctions(config: Config) :
 
         context(_: KaSession)
         private fun KtCallExpression.callableSymbols() =
-            resolveToCall()?.singleFunctionCallOrNull()?.let {
-                sequence {
-                    yield(it.symbol)
-                    yieldAll((it.symbol as KaCallableSymbol).allOverriddenSymbols)
-                }
-            }
+            tryResolveCall()?.single?.function
+                ?.takeIf { it.symbol.callableId?.callableName?.asString() in functionNames }
+                ?.let { sequenceOf(it.symbol) + (it.symbol as KaCallableSymbol).allOverriddenSymbols }
 
         private fun KaCallableSymbol.matchesScopeFunction(): Boolean = functions.any { it.match(this) }
     }

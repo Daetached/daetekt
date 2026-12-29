@@ -1,8 +1,8 @@
 package dev.detekt.core.parser
 
+import org.jetbrains.kotlin.cli.common.arguments.ArgumentParseDiagnostic
 import org.jetbrains.kotlin.cli.common.arguments.K2JVMCompilerArguments
 import org.jetbrains.kotlin.cli.common.arguments.parseCommandLineArguments
-import org.jetbrains.kotlin.cli.common.arguments.validateArguments
 import org.jetbrains.kotlin.cli.common.config.addKotlinSourceRoots
 import org.jetbrains.kotlin.cli.common.messages.MessageRenderer
 import org.jetbrains.kotlin.cli.common.messages.PrintingMessageCollector
@@ -18,8 +18,14 @@ import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.JVMConfigurationKeys
 import org.jetbrains.kotlin.config.MessageCollectorAccess
 import java.io.File
+import java.io.IOException
 import java.io.PrintStream
+import java.nio.file.FileVisitOption
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 
 /**
  * Creates a compiler configuration for the kotlin compiler with all known sources and classpath jars.
@@ -36,18 +42,9 @@ internal fun createCompilerConfiguration(
     freeCompilerArgs: List<String>,
     printStream: PrintStream,
 ): CompilerConfiguration {
-    val javaFiles = pathsToAnalyze.flatMap { path ->
-        path.toFile().walk()
-            .filter { it.isFile && it.extension.equals("java", true) }
-            .toList()
-    }
-    val kotlinFiles = pathsToAnalyze.flatMap { path ->
-        path.toFile().walk()
-            .filter { it.isFile }
-            .filter { it.extension.equals("kt", true) || it.extension.equals("kts", true) }
-            .map { it.absolutePath }
-            .toList()
-    }
+    val javaFiles = mutableListOf<File>()
+    val kotlinFiles = mutableListOf<String>()
+    pathsToAnalyze.forEach { path -> collectSources(path, javaFiles, kotlinFiles) }
 
     val classpathFiles = classpath.map(Path::toFile)
 
@@ -69,7 +66,7 @@ internal fun createCompilerConfiguration(
 
     parseCommandLineArguments(args, jvmCompilerArguments)
 
-    validateArguments(jvmCompilerArguments.errors)?.let { throw IllegalStateException(it) }
+    jvmCompilerArguments.diagnostics.firstOrNull { it.isFatal }?.let { error(it.message()) }
 
     return CompilerConfiguration.create().apply {
         addJavaSourceRoots(javaFiles)
@@ -92,4 +89,50 @@ internal fun createCompilerConfiguration(
 
         configureJdkClasspathRoots()
     }
+}
+
+private fun ArgumentParseDiagnostic.message(): String =
+    when (this) {
+        is ArgumentParseDiagnostic.ArgfileError -> message
+
+        is ArgumentParseDiagnostic.ArgumentWithoutValue -> "No value passed for argument $argument"
+
+        is ArgumentParseDiagnostic.BooleanArgumentWithIncorrectValue ->
+            "No value expected for boolean argument ${argument.substringBefore(':')}. Please remove the value: $argument"
+
+        is ArgumentParseDiagnostic.BooleanLanguageFeatureArgumentWithValue ->
+            "No value expected for language feature argument $argument"
+
+        is ArgumentParseDiagnostic.StringLanguageFeatureArgumentWithIncorrectValue ->
+            "Incorrect value '$value' for $argument. Allowed values: ${allowedValues.joinToString()}"
+
+        is ArgumentParseDiagnostic.InvalidArgument -> "Invalid argument: $argument"
+
+        is ArgumentParseDiagnostic.UnknownExtraFlag,
+        is ArgumentParseDiagnostic.ExtraArgumentInObsoleteForm,
+        is ArgumentParseDiagnostic.ArgumentWithDeprecatedName,
+        is ArgumentParseDiagnostic.InternalArgumentError,
+        is ArgumentParseDiagnostic.InternalArgumentWarning,
+        -> "Invalid compiler arguments: ${this::class.simpleName}"
+    }
+
+private fun collectSources(root: Path, javaFiles: MutableList<File>, kotlinFiles: MutableList<String>) {
+    val visitor = object : SimpleFileVisitor<Path>() {
+        override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
+            if (attributes.isRegularFile) {
+                val name = file.fileName?.toString().orEmpty()
+                when (name.substringAfterLast('.', "").lowercase()) {
+                    "java" -> javaFiles += file.toFile()
+                    "kt", "kts" -> kotlinFiles += file.toFile().absolutePath
+                }
+            }
+            return FileVisitResult.CONTINUE
+        }
+
+        override fun visitFileFailed(file: Path, error: IOException): FileVisitResult = FileVisitResult.CONTINUE
+
+        override fun postVisitDirectory(directory: Path, error: IOException?): FileVisitResult =
+            FileVisitResult.CONTINUE
+    }
+    Files.walkFileTree(root, setOf(FileVisitOption.FOLLOW_LINKS), Int.MAX_VALUE, visitor)
 }

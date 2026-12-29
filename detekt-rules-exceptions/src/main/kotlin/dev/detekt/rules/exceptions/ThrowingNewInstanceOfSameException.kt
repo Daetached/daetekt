@@ -43,6 +43,8 @@ class ThrowingNewInstanceOfSameException(config: Config) :
     ) {
 
     override fun visitCatchSection(catchClause: KtCatchClause) {
+        super.visitCatchSection(catchClause)
+
         val parameterName = catchClause.catchParameter?.name
         val typeReference = catchClause.catchParameter?.typeReference?.text
         val throwExpression = catchClause.catchBody?.findDescendantOfType<KtThrowExpression> {

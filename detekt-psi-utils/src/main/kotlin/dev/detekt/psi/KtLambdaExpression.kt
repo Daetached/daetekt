@@ -8,7 +8,7 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.symbol
 import org.jetbrains.kotlin.psi.KtLambdaExpression
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
-import org.jetbrains.kotlin.psi.psiUtil.anyDescendantOfType
+import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
 
 context(_: KaSession)
 fun KtLambdaExpression.firstParameterOrNull(): KaValueParameterSymbol? =
@@ -23,11 +23,14 @@ fun KtLambdaExpression.hasImplicitParameter(): Boolean =
 
 fun KtLambdaExpression.hasImplicitParameterReference(): Boolean {
     if (valueParameters.isNotEmpty()) return false
-    analyze(this) {
-        val implicitParameter = functionLiteral.symbol.valueParameters.singleOrNull() ?: return false
-        return anyDescendantOfType<KtNameReferenceExpression> {
-            @OptIn(KaExperimentalApi::class)
-            it.text == "it" && it.resolveSuccessfulSymbol() == implicitParameter
-        }
+    val references = collectDescendantsOfType<KtNameReferenceExpression> { it.getReferencedName() == "it" }
+    if (references.isEmpty()) return false
+    return analyze(this) {
+        val implicitParameter = functionLiteral.symbol.valueParameters.singleOrNull()
+        implicitParameter != null &&
+            references.any {
+                @OptIn(KaExperimentalApi::class)
+                it.resolveSuccessfulSymbol() == implicitParameter
+            }
     }
 }

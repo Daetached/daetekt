@@ -1,3 +1,5 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.rules.coroutines
 
 import dev.detekt.api.Config
@@ -5,15 +7,18 @@ import dev.detekt.api.Entity
 import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
+import dev.detekt.api.internal.ReadsOtherFiles
 import dev.detekt.psi.getCalleeExpressionIfAny
 import dev.detekt.psi.hasAnnotation
 import dev.detekt.rules.coroutines.utils.isCoroutineScope
 import dev.detekt.rules.coroutines.utils.isCoroutinesFlow
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
 import org.jetbrains.kotlin.analysis.api.expressions.expressionType
-import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.function
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.FqName
@@ -23,6 +28,7 @@ import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.psiUtil.anyDescendantOfType
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
+import org.jetbrains.kotlin.resolution.KtResolvableCall
 
 /**
  * Detect coroutine launches from `@Test` functions outside a `runTest` block.
@@ -55,7 +61,8 @@ class CoroutineLaunchedInTestWithoutRunTest(config: Config) :
         "Launching coroutines in tests without a `runTest` block could swallow exceptions. " +
             "You should use `runTest` to avoid altering test results."
     ),
-    RequiresAnalysisApi {
+    RequiresAnalysisApi,
+    ReadsOtherFiles {
 
     private val funCoroutineLaunchesTraverseHelper = FunCoroutineLaunchesTraverseHelper()
 
@@ -73,7 +80,8 @@ class CoroutineLaunchedInTestWithoutRunTest(config: Config) :
 
     context(_: KaSession)
     private fun KtNamedFunction.runsInRunTestBlock(): Boolean =
-        bodyExpression?.resolveToCall()?.singleFunctionCallOrNull()?.symbol?.callableId == RUN_TEST_CALLABLE_ID
+        (bodyExpression as? KtResolvableCall)?.tryResolveCall()?.single?.function?.symbol?.callableId ==
+            RUN_TEST_CALLABLE_ID
 
     companion object {
         private const val MESSAGE =
@@ -92,8 +100,7 @@ class FunCoroutineLaunchesTraverseHelper {
         val traversedFunctions = mutableSetOf<KtNamedFunction>()
 
         fun checkFunctionAndSaveToCache(function: KtNamedFunction, parents: List<KtNamedFunction> = emptyList()) {
-            val isLaunching = function.isLaunchingCoroutine()
-            exploredFunctionsCache.putIfAbsent(function, isLaunching)
+            val isLaunching = exploredFunctionsCache.getOrPut(function) { function.isLaunchingCoroutine() }
 
             if (isLaunching) {
                 parents.forEach { exploredFunctionsCache[it] = true }
@@ -105,7 +112,7 @@ class FunCoroutineLaunchesTraverseHelper {
             parents: List<KtNamedFunction> = emptyList(),
         ): Set<KtNamedFunction> {
             function.collectDescendantsOfType<KtExpression>().mapNotNull {
-                it.resolveToCall()?.singleFunctionCallOrNull()?.symbol?.psi as? KtNamedFunction
+                (it as? KtResolvableCall)?.tryResolveCall()?.single?.function?.symbol?.psi as? KtNamedFunction
             }.forEach {
                 traversedFunctions.add(it)
                 if (exploredFunctionsCache.contains(it)) return@forEach

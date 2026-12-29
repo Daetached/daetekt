@@ -10,12 +10,15 @@ class ExtensionsSpecBuilder : Builder<ExtensionsSpec> {
 
     var plugins: ExtensionsSpec.Plugins? = null
 
+    var pluginProperties: Map<String, String> = emptyMap()
+
     private val disabledExtensions: MutableSet<ExtensionId> = mutableSetOf()
 
     override fun build(): ExtensionsSpec =
         ExtensionsModel(
             plugins,
-            disabledExtensions
+            disabledExtensions,
+            pluginProperties,
         )
 
     fun disableExtension(id: ExtensionId) {
@@ -36,4 +39,5 @@ class ExtensionsSpecBuilder : Builder<ExtensionsSpec> {
 private data class ExtensionsModel(
     override val plugins: ExtensionsSpec.Plugins?,
     override val disabledExtensions: Set<ExtensionId>,
+    override val pluginProperties: Map<String, String>,
 ) : ExtensionsSpec

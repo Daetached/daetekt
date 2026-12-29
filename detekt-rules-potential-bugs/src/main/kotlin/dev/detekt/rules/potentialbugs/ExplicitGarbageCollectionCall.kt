@@ -31,6 +31,8 @@ class ExplicitGarbageCollectionCall(config: Config) :
     ) {
 
     override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
+
         expression.getCallNameExpression()?.let {
             matchesGCCall(expression, it)
         }

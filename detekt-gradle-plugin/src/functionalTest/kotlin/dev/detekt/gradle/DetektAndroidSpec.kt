@@ -599,14 +599,11 @@ class DetektAndroidSpec {
                     APP_PLUGIN_BLOCK,
                     ANDROID_BLOCK,
                     """
-                        kotlin {
-                            sourceSets {
-                                debug {
-                                    val generatedDir = project.layout.buildDirectory.dir("generated/debug")
-                                    generatedKotlin.srcDir(generatedDir)
-                                }
+                        tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>()
+                            .matching { it.name == "compileDebugKotlin" }
+                            .configureEach {
+                                source(project.layout.buildDirectory.dir("generated/debug"))
                             }
-                        }
                     """.trimIndent(),
                 ),
                 srcDirs = listOf("src/main/java"),
@@ -657,14 +654,11 @@ class DetektAndroidSpec {
                     APP_PLUGIN_BLOCK,
                     ANDROID_BLOCK,
                     """
-                        kotlin {
-                            sourceSets {
-                                debug {
-                                    val generatedDir = project.layout.buildDirectory.dir("generated/debug")
-                                    generatedKotlin.srcDir(generatedDir)
-                                }
+                        tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>()
+                            .matching { it.name == "compileDebugKotlin" }
+                            .configureEach {
+                                source(project.layout.buildDirectory.dir("generated/debug"))
                             }
-                        }
                         
                         tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
                             source(project.layout.buildDirectory.dir("generated/debug"))
@@ -728,7 +722,7 @@ private val APP_PLUGIN_BLOCK = """
     plugins {
         id("com.android.application")
         kotlin("android")
-        id("dev.detekt")
+        id("me.daecole.daetekt")
     }
     kotlin {
         compilerOptions {
@@ -742,7 +736,7 @@ private val LIB_PLUGIN_BLOCK = """
     plugins {
         id("com.android.library")
         kotlin("android")
-        id("dev.detekt")
+        id("me.daecole.daetekt")
     }
     kotlin {
         compilerOptions {
@@ -850,7 +844,7 @@ private val SAMPLE_ACTIVITY_USING_VIEW_BINDING = """
 private val KOTLIN_ONLY_LIB_PLUGIN_BLOCK = """
     plugins {
         kotlin("jvm")
-        id("dev.detekt")
+        id("me.daecole.daetekt")
     }
 
     java {

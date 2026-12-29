@@ -13,6 +13,18 @@ class RedundantSuspendModifierSpec(val env: KotlinEnvironmentContainer) {
     private val subject = RedundantSuspendModifier(Config.empty)
 
     @Test
+    fun `reports a local function`() {
+        val code = """
+            fun outer() {
+                suspend fun local() {
+                    println()
+                }
+            }
+        """.trimIndent()
+        assertThat(subject.lintWithContext(env, code)).hasSize(1)
+    }
+
+    @Test
     fun `reports when public function returns expression of platform type`() {
         val code = """
             import kotlin.coroutines.Continuation

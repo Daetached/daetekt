@@ -50,19 +50,13 @@ class ForbiddenVoid(config: Config) :
     private val ignoreUsageInGenerics: Boolean by config(false)
 
     override fun visitTypeReference(typeReference: KtTypeReference) {
-        val classId = analyze(typeReference) { typeReference.type.symbol?.classId } ?: return
-
-        if (classId.asSingleFqName() == VOID_FQ_NAME) {
-            if (ignoreOverridden && typeReference.isPartOfOverriddenSignature()) {
-                return
-            }
-            if (ignoreUsageInGenerics && typeReference.isGenericArgument()) {
-                return
-            }
-            report(Finding(Entity.from(typeReference), message = "'Void' should be replaced with 'Unit'."))
-        }
-
         super.visitTypeReference(typeReference)
+
+        val classId = analyze(typeReference) { typeReference.type.symbol?.classId }
+        if (classId?.asSingleFqName() != VOID_FQ_NAME) return
+        if (ignoreOverridden && typeReference.isPartOfOverriddenSignature()) return
+        if (ignoreUsageInGenerics && typeReference.isGenericArgument()) return
+        report(Finding(Entity.from(typeReference), message = "'Void' should be replaced with 'Unit'."))
     }
 
     private fun KtTypeReference.isPartOfOverriddenSignature() =

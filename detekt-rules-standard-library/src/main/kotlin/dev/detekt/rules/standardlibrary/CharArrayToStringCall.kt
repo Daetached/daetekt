@@ -1,27 +1,36 @@
+@file:OptIn(KaExperimentalApi::class)
+
 package dev.detekt.rules.standardlibrary
 
+import com.intellij.psi.tree.TokenSet
 import dev.detekt.api.ActiveByDefault
 import dev.detekt.api.Config
 import dev.detekt.api.Entity
 import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
+import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaSession
-import org.jetbrains.kotlin.analysis.api.components.resolveToCall
 import org.jetbrains.kotlin.analysis.api.expressions.expressionType
-import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.function
+import org.jetbrains.kotlin.analysis.api.resolution.single
 import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.resolution.tryResolveCall
 import org.jetbrains.kotlin.analysis.api.session.analyze
 import org.jetbrains.kotlin.analysis.api.types.symbol
+import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.psi.KtBinaryExpression
 import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtConstantExpression
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtStringTemplateEntry
+import org.jetbrains.kotlin.psi.KtStringTemplateExpression
+import org.jetbrains.kotlin.resolution.KtResolvableCall
 
 /**
  * Reports `CharArray.toString()` calls that do not return the expected result.
@@ -53,6 +62,7 @@ class CharArrayToStringCall(config: Config) :
         super.visitQualifiedExpression(expression)
 
         val selector = expression.selectorExpression as? KtCallExpression ?: return
+        if (selector.calleeExpression?.text?.trim('`') != TO_STRING) return
         analyze(expression) {
             if (isCharArray(expression.receiverExpression) && isToStringCall(selector)) {
                 report(expression)
@@ -64,6 +74,8 @@ class CharArrayToStringCall(config: Config) :
         super.visitBinaryExpression(expression)
 
         val right = expression.right ?: return
+        if (expression.operationToken in neverStringOperators) return
+        if (right is KtConstantExpression || right is KtStringTemplateExpression) return
         analyze(expression) {
             if (isCharArray(right) && isString(expression)) {
                 report(right)
@@ -84,7 +96,7 @@ class CharArrayToStringCall(config: Config) :
 
     context(_: KaSession)
     private fun isToStringCall(expression: KtExpression) =
-        expression.resolveToCall()?.singleFunctionCallOrNull()?.symbol?.callableId == toStringCallableId
+        (expression as? KtResolvableCall)?.tryResolveCall()?.single?.function?.symbol?.callableId == toStringCallableId
 
     context(_: KaSession)
     private fun isCharArray(expression: KtExpression) = classId(expression) == charArrayClassId
@@ -104,7 +116,28 @@ class CharArrayToStringCall(config: Config) :
     }
 
     companion object {
-        private val toStringCallableId = CallableId(StandardClassIds.Any, Name.identifier("toString"))
+        private const val TO_STRING = "toString"
+        private val neverStringOperators = TokenSet.create(
+            KtTokens.EQ,
+            KtTokens.PLUSEQ,
+            KtTokens.MINUSEQ,
+            KtTokens.MULTEQ,
+            KtTokens.DIVEQ,
+            KtTokens.PERCEQ,
+            KtTokens.EQEQ,
+            KtTokens.EXCLEQ,
+            KtTokens.EQEQEQ,
+            KtTokens.EXCLEQEQEQ,
+            KtTokens.LT,
+            KtTokens.GT,
+            KtTokens.LTEQ,
+            KtTokens.GTEQ,
+            KtTokens.ANDAND,
+            KtTokens.OROR,
+            KtTokens.IN_KEYWORD,
+            KtTokens.NOT_IN,
+        )
+        private val toStringCallableId = CallableId(StandardClassIds.Any, Name.identifier(TO_STRING))
         private val stringClassId = StandardClassIds.String
         private val charArrayClassId = ClassId(StandardClassIds.BASE_KOTLIN_PACKAGE, Name.identifier("CharArray"))
     }

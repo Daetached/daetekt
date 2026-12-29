@@ -1,9 +1,7 @@
 package dev.detekt.core.suppressors
 
-import dev.detekt.api.RuleName
 import dev.detekt.api.RuleSetId
 import dev.detekt.api.internal.isSuppression
-import dev.detekt.core.extractRuleName
 import org.jetbrains.kotlin.psi.KtAnnotated
 import org.jetbrains.kotlin.psi.KtAnnotationEntry
 import org.jetbrains.kotlin.psi.KtElement
@@ -11,8 +9,9 @@ import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
 import kotlin.text.RegexOption.IGNORE_CASE
 
-internal fun isForbiddenSuppressById(id: String) = extractRuleName(id) == FORBIDDEN_SUPPRESS_NAME
-private val FORBIDDEN_SUPPRESS_NAME = RuleName("ForbiddenSuppress")
+private const val FORBIDDEN_SUPPRESS = "ForbiddenSuppress"
+
+internal fun isForbiddenSuppressById(id: String): Boolean = id.substringBefore("/") == FORBIDDEN_SUPPRESS
 
 /**
  * Checks if this psi element is suppressed by @Suppress or @SuppressWarnings annotations.
@@ -22,7 +21,12 @@ fun KtElement.isSuppressedBy(id: String, aliases: Set<String>, ruleSetId: RuleSe
     findSuppression(id, aliases, ruleSetId) != null
 
 internal fun KtElement.findSuppression(id: String, aliases: Set<String>, ruleSetId: RuleSetId?): KtExpression? {
-    if (isForbiddenSuppressById(id)) return null
+    val arguments = allAnnotationEntries()
+        .filter { it.isSuppression() }
+        .flatMap { it.valueArguments }
+        .mapNotNull { it.getArgumentExpression() }
+        .toList()
+    if (arguments.isEmpty() || isForbiddenSuppressById(id)) return null
 
     val acceptedSuppressionIds = buildSet {
         addRuleIds(id, ruleSetId)
@@ -31,11 +35,7 @@ internal fun KtElement.findSuppression(id: String, aliases: Set<String>, ruleSet
         addAll(aliases)
     }
 
-    return allAnnotationEntries()
-        .filter { it.isSuppression() }
-        .flatMap { it.valueArguments }
-        .mapNotNull { it.getArgumentExpression() }
-        .firstOrNull { it.suppressionId() in acceptedSuppressionIds }
+    return arguments.firstOrNull { it.suppressionId() in acceptedSuppressionIds }
 }
 
 internal fun MutableSet<String>.addRuleIds(id: String, ruleSetId: RuleSetId?) {

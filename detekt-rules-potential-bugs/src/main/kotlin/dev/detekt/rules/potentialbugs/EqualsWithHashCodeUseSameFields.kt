@@ -63,6 +63,7 @@ class EqualsWithHashCodeUseSameFields(config: Config) :
     private val allowHashCodeSubset: Boolean by config(false)
 
     override fun visitClass(klass: KtClass) {
+        super.visitClass(klass)
         if (klass.isData()) return
 
         val functions = klass.body?.functions.orEmpty()
@@ -93,8 +94,6 @@ class EqualsWithHashCodeUseSameFields(config: Config) :
                 }
             }
         }
-
-        super.visitClass(klass)
     }
 
     private fun extractReferencedFields(function: KtNamedFunction, classProperties: Set<String>): Set<String> {

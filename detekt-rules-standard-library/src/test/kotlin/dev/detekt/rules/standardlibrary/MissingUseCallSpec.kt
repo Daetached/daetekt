@@ -17,6 +17,33 @@ import org.junit.jupiter.params.provider.ValueSource
 class MissingUseCallSpec(private val env: KotlinEnvironmentContainer) {
     private val subject = MissingUseCall(Config.empty)
 
+    @Test
+    fun `reports a function that returns AutoCloseable`() {
+        val code = """
+            fun create(): AutoCloseable = throw UnsupportedOperationException()
+
+            fun test() {
+                val closeable = create()
+            }
+        """.trimIndent()
+        assertThat(subject.lintWithContext(env, code)).hasSize(1)
+    }
+
+    @Test
+    fun `reports each call without _use_ when another call of the same function uses it`() {
+        val code = """
+            ${myClosable()}
+
+            fun create() = MyCloseable(0)
+
+            fun test() {
+                create().use { /* no-op */ }
+                create().doStuff()
+            }
+        """.trimIndent()
+        assertThat(subject.lintWithContext(env, code)).hasSize(1)
+    }
+
     @ParameterizedTest
     @ValueSource(strings = ["java.io.Closeable", "java.lang.AutoCloseable"])
     fun `does not report when _use_ is used`(clazz: String) {

@@ -57,10 +57,15 @@ internal fun CliArgs.createSpec(output: Appendable, error: Appendable): Processi
         execution {
             parallelParsing = args.parallel
             parallelAnalysis = args.parallel
+            analysisSessions = args.analysisSessions
+            profileOutput = args.profile
+            validateClasspath = !args.skipClasspathValidation
+            cacheFile = args.cache
         }
 
         extensions {
             fromPaths { args.plugins }
+            pluginProperties = args.pluginProperties
         }
 
         reports {

@@ -22,6 +22,8 @@ class FunctionNameMinLength(config: Config) :
     private val minimumFunctionNameLength: Int by config(3)
 
     override fun visitNamedFunction(function: KtNamedFunction) {
+        super.visitNamedFunction(function)
+
         if (function.isOverride() || function.isOperator()) {
             return
         }

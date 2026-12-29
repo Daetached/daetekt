@@ -11,10 +11,9 @@ import kotlin.io.path.relativeTo
 
 internal fun Config.isActiveOrDefault(default: Boolean): Boolean = valueOrDefault(Config.ACTIVE_KEY, default)
 
-internal fun Config.shouldAnalyzeFile(file: KtFile, basePath: Path): Boolean {
-    val filters = createPathFilters()
-    return filters == null || !filters.isIgnored(file, basePath)
-}
+internal fun Config.pathFilters(): PathFilters? = createPathFilters()
+
+internal fun KtFile.pathRelativeTo(basePath: Path): Path = Path(".", absolutePath().relativeTo(basePath).toString())
 
 private fun Config.createPathFilters(): PathFilters? {
     val includes = valueOrDefault(Config.INCLUDES_KEY, emptyList<String>())
@@ -22,11 +21,15 @@ private fun Config.createPathFilters(): PathFilters? {
     return PathFilters.of(includes, excludes)
 }
 
-/**
- * Runs [isIgnored] against a [KtFile] based on its relative path.
- */
-private fun PathFilters.isIgnored(ktFile: KtFile, basePath: Path): Boolean =
-    isIgnored(Path(".", ktFile.absolutePath().relativeTo(basePath).toString()))
+internal class PathFilterPool {
+    private val known = HashMap<List<List<String>>, PathFilters?>()
+
+    fun of(config: Config): PathFilters? {
+        val globs = listOf(Config.INCLUDES_KEY, Config.EXCLUDES_KEY)
+            .map { config.valueOrDefault(it, emptyList<String>()) }
+        return known.getOrPut(globs) { config.pathFilters() }
+    }
+}
 
 internal fun String.indentCompat(indent: Int): String {
     val spaces = " ".repeat(indent)

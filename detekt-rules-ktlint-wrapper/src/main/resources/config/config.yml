@@ -109,7 +109,7 @@ ktlint:
     active: true
     indentSize: 4
     indentWhenArrowOnNewLine: false
-    indentExplicitConstructorProperty: false
+    indentExplicitConstructorProperty: true
   Kdoc:
     active: true
   KdocWrapping:
