@@ -18,6 +18,10 @@ mavenPublishing {
     coordinates(publishedGroup, moduleName, version.toString())
 }
 
+tasks.named("prepareMavenCentralPublishing") {
+    setProperty("version", Versions.currentOrSnapshot())
+}
+
 configurations.configureEach {
     resolutionStrategy.eachDependency {
         if (requested.group == "org.jetbrains.kotlin" && requested.name.startsWith("kotlin-analysis-api")) {
