@@ -24,19 +24,10 @@ const TEXT_REPLACEMENTS = { '<ktlintVersion/>': ktlintVersion };
 // ─── Module discovery ─────────────────────────────────────────────────────────
 
 const RULE_MODULES = [
-  'detekt-rules-comments',
-  'detekt-rules-complexity',
-  'detekt-rules-coroutines',
-  'detekt-rules-empty-blocks',
-  'detekt-rules-exceptions',
+  'detekt-rules',
   'detekt-rules-ktlint-wrapper',
   'detekt-rules-libraries',
-  'detekt-rules-naming',
-  'detekt-rules-performance',
-  'detekt-rules-potential-bugs',
   'detekt-rules-ruleauthors',
-  'detekt-rules-standard-library',
-  'detekt-rules-style',
 ];
 
 function findKtFiles(dir) {
@@ -883,7 +874,7 @@ function generateCliOptionsFile() {
   const CLI_OPTIONS_OUTPUT = join(WEBSITE_DIR, 'docs/gettingstarted/_cli-options.mdx');
 
   const cliArgsSrc = readFileSync(
-    join(ROOT_DIR, 'detekt-cli/src/main/kotlin/dev/detekt/cli/CliArgs.kt'), 'utf8'
+    join(ROOT_DIR, 'detekt-cli/src/CliArgs.kt'), 'utf8'
   );
 
   const options = [];
@@ -982,7 +973,7 @@ function main() {
   const ruleOrder = new Map(); // ruleSetId → [className, ...]
 
   for (const moduleName of RULE_MODULES) {
-    const srcDir = join(ROOT_DIR, moduleName, 'src/main/kotlin');
+    const srcDir = join(ROOT_DIR, moduleName, 'src');
     const ktFiles = findKtFiles(srcDir);
 
     for (const filePath of ktFiles) {

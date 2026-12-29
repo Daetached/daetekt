@@ -31,7 +31,7 @@ val testUtils = sourceSets.create("testUtils") {
 }
 
 kotlin.sourceSets.named(testUtils.name) {
-    kotlin.srcDir(rootDir.resolve("detekt-test-utils/src/main/kotlin"))
+    kotlin.srcDir(rootDir.resolve("detekt-test/src/utils"))
 }
 
 dependencies {

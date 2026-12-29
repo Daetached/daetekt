@@ -8,18 +8,22 @@ plugins {
     id("com.github.gmazzo.buildconfig") version "6.1.2"
 }
 
+formerly("detekt-metrics", "detekt-parser", "detekt-psi-utils", "detekt-tooling", "detekt-utils")
+
 dependencies {
     api(libs.kotlin.analysisApiSurface)
     api(libs.kotlin.analysisApiIntellijApiSurfaceComponents)
+    implementation(libs.kotlin.analysisApiFirDiagnostics)
 
     runtimeOnly(libs.kotlin.analysisApiImplementation)
 
     testImplementation(projects.detektTest)
-    testImplementation(projects.detektTestUtils)
+    testImplementation(projects.detektTestJunit)
     testImplementation(libs.assertj.core)
+    testCompileOnly(libs.jetbrains.annotations)
 
     testFixturesApi(libs.kotlin.analysisApiSurface)
-    testFixturesImplementation(projects.detektTestUtils)
+    testFixturesImplementation(projects.detektTest)
 }
 
 detekt {
@@ -55,6 +59,10 @@ kotlin {
         filters {
             exclude {
                 byNames.add("dev.detekt.api.internal.**")
+                byNames.add("dev.detekt.metrics.**")
+                byNames.add("dev.detekt.parser.**")
+                byNames.add("dev.detekt.tooling.internal.**")
+                byNames.add("dev.detekt.utils.**")
             }
         }
     }

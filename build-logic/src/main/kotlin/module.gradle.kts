@@ -2,6 +2,7 @@ import com.gradle.develocity.agent.gradle.test.DevelocityTestConfiguration
 import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.KotlinJvm
 import com.vanniktech.maven.publish.SourcesJar
+import org.gradle.api.tasks.SourceSet.MAIN_SOURCE_SET_NAME
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
@@ -13,6 +14,7 @@ plugins {
     id("jacoco")
 }
 
+val isGradlePlugin = moduleName == "detekt-gradle-plugin"
 val versionCatalog = versionCatalogs.named("libs")
 val jvmMajorVersion = versionCatalog.findVersion("jvmTarget").get().requiredVersion.toInt()
 
@@ -20,9 +22,7 @@ jacoco.toolVersion = versionCatalog.findVersion("jacoco").get().requiredVersion
 
 @Suppress("MagicNumber")
 val largeSuiteForks = mapOf(
-    "detekt-rules-style" to 5,
-    "detekt-rules-standard-library" to 2,
-    "detekt-rules-potential-bugs" to 2,
+    "detekt-rules" to 8,
 )
 
 @Suppress("MagicNumber")
@@ -30,6 +30,18 @@ val parallelTestTasks: Int = (Runtime.getRuntime().availableProcessors() / 6).co
 
 val testSlots = gradle.sharedServices.registerIfAbsent("testSlots", TestSlots::class.java) {
     maxParallelUsages = parallelTestTasks
+}
+
+if (!isGradlePlugin) {
+    fun sourcesOf(sourceSet: String) = if (sourceSet == MAIN_SOURCE_SET_NAME) "src" else sourceSet
+    fun resourcesOf(sourceSet: String) = if (sourceSet == MAIN_SOURCE_SET_NAME) "resources" else "${sourceSet}Resources"
+    sourceSets.configureEach {
+        java.setSrcDirs(listOf(sourcesOf(name)))
+        resources.setSrcDirs(listOf(resourcesOf(name)))
+    }
+    kotlin.sourceSets.configureEach {
+        kotlin.setSrcDirs(listOf(sourcesOf(name)))
+    }
 }
 
 tasks.withType<JavaExec>().configureEach {
@@ -99,7 +111,7 @@ kotlin {
         jvmDefault = JvmDefaultMode.NO_COMPATIBILITY
         freeCompilerArgs.add("-Xreturn-value-checker=check")
 
-        if (project.moduleName != "detekt-gradle-plugin") {
+        if (!isGradlePlugin) {
             // Only enable progressive mode in non-DGP modules. DGP doesn't compile with latest language version so
             // progressive mode is not appropriate.
             progressiveMode = true
@@ -146,8 +158,7 @@ java {
 // These projects are still allowed to have kotlin-analysis-api-implementation on their compile classpath, until this is fixed: https://github.com/detekt/detekt/issues/9978
 val permittedProjectsForAaImplementation = setOf(
     "detekt-core",
-    "detekt-metrics",
-    "detekt-rules-style",
+    "detekt-rules",
 )
 
 // These are runtime Analysis API dependencies that must not be used on the compile classpath (see https://youtrack.jetbrains.com/issue/KT-61404/Analysis-API-implement-proper-library-publishing-structure and https://youtrack.jetbrains.com/issue/KT-85528/Move-diagnostic-classes-out-of-analysis-api-fir)
@@ -174,7 +185,7 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 val testKotlin = providers.gradleProperty("detekt.testKotlin").orNull?.let(::KotlinRelease)
-if (testKotlin != null && project.name == moduleName && moduleName != "detekt-gradle-plugin") {
+if (testKotlin != null && project.name == moduleName && !isGradlePlugin) {
     val testUtils = files(rootDir.resolve("detekt-core/versions/${testKotlin.node}/build/classes/kotlin/testUtils"))
         .builtBy(":detekt-core:${testKotlin.node}:testUtilsClasses")
     configurations.testRuntimeClasspath {
@@ -190,7 +201,7 @@ if (testKotlin != null && project.name == moduleName && moduleName != "detekt-gr
     }
 }
 
-if (moduleName != "detekt-gradle-plugin") {
+if (!isGradlePlugin) {
     mavenPublishing {
         configure(KotlinJvm(JavadocJar.Empty(), SourcesJar.Sources()))
     }

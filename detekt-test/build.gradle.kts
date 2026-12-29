@@ -3,21 +3,28 @@ plugins {
     id("public-api")
 }
 
+formerly("detekt-test-utils")
+
 dependencies {
-    compileOnly(libs.jetbrains.annotations)
     api(projects.detektApi)
-    api(projects.detektTestUtils)
     api(libs.kotlin.analysisApiSurface)
+    api(libs.kotlin.analysisApiIntellijApiSurfaceComponents)
+    implementation(libs.jetbrains.annotations)
     implementation(libs.kotlin.reflect)
-    implementation(libs.kotlin.analysisApiIntellijApiSurfaceComponents)
+    implementation(libs.kotlin.analysisApiStandaloneSurface)
+    runtimeOnly(libs.kotlin.analysisApiStandaloneImplementation)
+
+    testImplementation(libs.assertj.core)
+    testImplementation(projects.detektTestJunit)
 }
 
-dependencyAnalysis {
-    issues {
-        onUnusedDependencies {
-            // All modules have a test suite that uses JUnit Jupiter which adds this dependency.
-            // This module has no tests so this dependency is unused and is flagged by DAGP unless excluded.
-            exclude("org.junit.jupiter:junit-jupiter")
+kotlin {
+    @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
+    abiValidation {
+        filters {
+            exclude {
+                byNames.add("dev.detekt.test.utils.internal.**")
+            }
         }
     }
 }

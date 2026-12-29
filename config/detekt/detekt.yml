@@ -4,16 +4,16 @@ comments:
   UndocumentedPublicClass:
     active: true
     excludes: ['**/*.kt']
-    includes: ['**/detekt-api/src/main/**/api/*.kt']
+    includes: ['**/detekt-api/src/api/*.kt']
   UndocumentedPublicFunction:
     active: true
     excludes: ['**/*.kt']
-    includes: ['**/detekt-api/src/main/**/api/*.kt']
+    includes: ['**/detekt-api/src/api/*.kt']
 
 complexity:
   StringLiteralDuplication:
     active: true
-    excludes: ['**/test/**', '**/*Test.kt', '**/*Spec.kt']
+    excludes: ['**/test/**', '**/detekt-test*/src/**', '**/*Test.kt', '**/*Spec.kt']
     allowedDuplications: 4
     ignoreAnnotation: true
     ignoreStringsRegex: '$^'
@@ -31,7 +31,7 @@ complexity:
   MethodOverloading:
     active: true
   TooManyFunctions:
-    excludes: ['**/test/**', '**/functionalTest/**']
+    excludes: ['**/test/**', '**/detekt-test*/src/**', '**/functionalTest/**']
 
 coroutines:
   active: true
@@ -63,6 +63,8 @@ exceptions:
     active: true
   ThrowingNewInstanceOfSameException:
     active: true
+  TooGenericExceptionCaught:
+    excludes: ['**/test/**', '**/detekt-test*/src/**']
 
 ktlint:
   active: true
@@ -99,7 +101,35 @@ naming:
     constantPattern: '[a-z][_A-Za-z0-9]*|[A-Z][_A-Z0-9]*'
   InvalidPackageDeclaration:
     active: true
-    excludes: ['**/build-logic/**/*.kt', '**/*.kts']
+    includes: ['**/detekt-gradle-plugin/**', '**/detekt-sample-extensions/**']
+  InvalidPackageDeclaration/engine:
+    active: true
+    includes: ['**/detekt-api/**', '**/detekt-core/**']
+    rootPackage: 'dev.detekt'
+  InvalidPackageDeclaration/cli:
+    active: true
+    includes: ['**/detekt-cli/**']
+    rootPackage: 'dev.detekt.cli'
+  InvalidPackageDeclaration/generator:
+    active: true
+    includes: ['**/detekt-generator/**']
+    rootPackage: 'dev.detekt.generator'
+  InvalidPackageDeclaration/ktlint:
+    active: true
+    includes: ['**/detekt-rules-ktlint-wrapper/**']
+    rootPackage: 'dev.detekt.rules.ktlintwrapper'
+  InvalidPackageDeclaration/reports:
+    active: true
+    includes: ['**/detekt-reports/**']
+    rootPackage: 'dev.detekt.report'
+  InvalidPackageDeclaration/rules:
+    active: true
+    includes: ['**/detekt-rules/**']
+    rootPackage: 'dev.detekt.rules'
+  InvalidPackageDeclaration/test:
+    active: true
+    includes: ['**/detekt-test/**']
+    rootPackage: 'dev.detekt.test'
   NoNameShadowing:
     active: true
   NonBooleanPropertyPrefixedWithIs:
@@ -135,6 +165,8 @@ potential-bugs:
     excludes: ['**/test/**', '**/*.Test.kt', '**/*.Spec.kt']
   UselessPostfixExpression:
     active: true
+  UnsafeCallOnNullableType:
+    excludes: ['**/test/**', '**/detekt-test*/src/**']
 
 standard-library:
   DontDowncastCollectionTypes:
@@ -202,7 +234,7 @@ style:
         reason: 'Forbidden TODO todo marker in comment, please do the changes.'
       - value: '@author'
         reason: 'Authors are not recorded in KDoc.'
-    excludes: ['**/detekt-rules-style/**/ForbiddenComment.kt']
+    excludes: ['**/detekt-rules/**/ForbiddenComment.kt']
   ForbiddenImport:
     active: true
     forbiddenImports:
@@ -256,7 +288,7 @@ style:
     active: true
   MaxLineLength:
     active: true
-    excludes: ['**/test/**', '**/*Test.kt', '**/*Spec.kt']
+    excludes: ['**/test/**', '**/detekt-test*/src/**', '**/*Test.kt', '**/*Spec.kt']
     excludeCommentStatements: true
   NestedClassesVisibility:
     active: true
@@ -298,7 +330,7 @@ libraries:
   LibraryCodeMustSpecifyReturnType:
     active: true
     excludes: ['**/*.kt']
-    includes: ['**/detekt-api/src/main/**/api/*.kt']
+    includes: ['**/detekt-api/src/api/*.kt']
 
 ruleauthors:
   ViolatesTypeResolutionRequirements:

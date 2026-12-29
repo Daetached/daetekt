@@ -1,0 +1,4 @@
+dev.detekt.report.xml.CheckstyleOutputReport
+dev.detekt.report.html.HtmlOutputReport
+dev.detekt.report.markdown.MarkdownOutputReport
+dev.detekt.report.sarif.SarifOutputReport

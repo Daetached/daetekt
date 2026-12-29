@@ -16,19 +16,10 @@ reporting {
                 dependsOn(
                     ":detekt-core:generateDefaultDetektConfig",
                     ":detekt-core:generateDeprecationList",
-                    ":detekt-rules-comments:copyConfigToResources",
-                    ":detekt-rules-complexity:copyConfigToResources",
-                    ":detekt-rules-coroutines:copyConfigToResources",
-                    ":detekt-rules-empty-blocks:copyConfigToResources",
-                    ":detekt-rules-exceptions:copyConfigToResources",
+                    ":detekt-rules:copyConfigToResources",
                     ":detekt-rules-ktlint-wrapper:copyConfigToResources",
                     ":detekt-rules-libraries:copyConfigToResources",
-                    ":detekt-rules-naming:copyConfigToResources",
-                    ":detekt-rules-performance:copyConfigToResources",
-                    ":detekt-rules-potential-bugs:copyConfigToResources",
                     ":detekt-rules-ruleauthors:copyConfigToResources",
-                    ":detekt-rules-standard-library:copyConfigToResources",
-                    ":detekt-rules-style:copyConfigToResources",
                 )
             }
         }
@@ -45,29 +36,12 @@ dependencies {
     jacocoAggregation(project(":detekt-cli:$newestNode"))
     jacocoAggregation(project(":detekt-core:$newestNode"))
     jacocoAggregation(projects.detektGenerator)
-    jacocoAggregation(projects.detektMetrics)
-    jacocoAggregation(projects.detektParser)
-    jacocoAggregation(projects.detektPsiUtils)
-    jacocoAggregation(projects.detektReportHtml)
-    jacocoAggregation(projects.detektReportSarif)
-    jacocoAggregation(projects.detektReportStatistics)
-    jacocoAggregation(projects.detektReportCheckstyle)
+    jacocoAggregation(projects.detektReports)
     jacocoAggregation(projects.detektReportComplexity)
-    jacocoAggregation(projects.detektReportMarkdown)
-    jacocoAggregation(projects.detektRulesComplexity)
-    jacocoAggregation(projects.detektRulesCoroutines)
-    jacocoAggregation(projects.detektRulesComments)
-    jacocoAggregation(projects.detektRulesEmptyBlocks)
-    jacocoAggregation(projects.detektRulesPotentialBugs)
-    jacocoAggregation(projects.detektRulesExceptions)
+    jacocoAggregation(projects.detektReportStatistics)
+    jacocoAggregation(projects.detektRules)
     jacocoAggregation(projects.detektRulesKtlintWrapper)
     jacocoAggregation(projects.detektRulesLibraries)
-    jacocoAggregation(projects.detektRulesNaming)
-    jacocoAggregation(projects.detektRulesPerformance)
     jacocoAggregation(projects.detektRulesRuleauthors)
-    jacocoAggregation(projects.detektRulesStandardLibrary)
-    jacocoAggregation(projects.detektRulesStyle)
-    jacocoAggregation(projects.detektTestUtils)
-    jacocoAggregation(projects.detektTooling)
-    jacocoAggregation(projects.detektUtils)
+    jacocoAggregation(projects.detektTest)
 }

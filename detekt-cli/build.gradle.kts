@@ -18,21 +18,16 @@ val pluginsJarFiles = configurations.resolvable("pluginsJarFiles") {
 dependencies {
     implementation(libs.clikt.core)
     implementation(projects.detektApi)
-    implementation(projects.detektTooling)
-    implementation(projects.detektUtils)
     runtimeOnly(project(":detekt-core:${kotlinRelease.node}"))
     runtimeOnly(projects.detektRules)
-    runtimeOnly(projects.detektReportHtml)
-    runtimeOnly(projects.detektReportMarkdown)
-    runtimeOnly(projects.detektReportSarif)
-    runtimeOnly(projects.detektReportCheckstyle)
+    runtimeOnly(projects.detektReports)
     implementation(kotlinRelease.library(libs.kotlin.analysisApiIntellijApiSurfaceComponents))
     implementation(kotlinRelease.library(libs.kotlin.analysisApiSurface))
 
     runtimeOnly(kotlinRelease.library(libs.kotlin.analysisApiImplementation))
     runtimeOnly(kotlinRelease.library(libs.kotlin.analysisApiStandaloneImplementation))
 
-    testImplementation(projects.detektTestUtils)
+    testImplementation(projects.detektTest)
     testImplementation(libs.assertj.core)
     testRuntimeOnly(projects.detektRulesKtlintWrapper)
 

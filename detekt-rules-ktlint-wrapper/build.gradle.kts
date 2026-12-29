@@ -13,7 +13,6 @@ configurations.testImplementation {
 
 dependencies {
     compileOnly(projects.detektApi)
-    compileOnly(projects.detektPsiUtils)
 
     extraDepsToPackage(libs.ktlint.ruleEngine) {
         exclude(group = "org.jetbrains.kotlin")
@@ -27,10 +26,8 @@ dependencies {
     compileOnly(libs.kotlin.analysisApiIntellijApiSurfaceComponents)
     testImplementation(libs.kotlin.analysisApiIntellijApiSurfaceComponents)
     testImplementation(projects.detektApi)
-    testRuntimeOnly(projects.detektPsiUtils)
     testImplementation(projects.detektTest)
     testImplementation(projects.detektTestAssertj)
-    testImplementation(projects.detektTestUtils)
     testImplementation(libs.assertj.core)
     testImplementation(libs.classgraph)
     testImplementation(libs.snakeyaml.engine)

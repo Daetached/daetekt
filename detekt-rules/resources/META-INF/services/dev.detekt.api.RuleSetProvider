@@ -1,0 +1,10 @@
+dev.detekt.rules.comments.CommentSmellProvider
+dev.detekt.rules.complexity.ComplexityProvider
+dev.detekt.rules.coroutines.CoroutinesProvider
+dev.detekt.rules.emptyblocks.EmptyCodeProvider
+dev.detekt.rules.exceptions.ExceptionsProvider
+dev.detekt.rules.naming.NamingProvider
+dev.detekt.rules.performance.PerformanceProvider
+dev.detekt.rules.potentialbugs.PotentialBugProvider
+dev.detekt.rules.standardlibrary.StandardLibraryProvider
+dev.detekt.rules.style.StyleGuideProvider

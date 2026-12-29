@@ -30,23 +30,13 @@ dependencies {
     runtimeOnly(libs.kotlin.analysisApiStandaloneImplementation)
     implementation(libs.kotlin.analysisApiSurface)
     detektCli(project(":detekt-cli:${kotlinReleases().last().node}"))
-    implementation(projects.detektUtils)
     implementation(libs.clikt.core)
-    generatedDocumentation(projects.detektRulesComments) { targetConfiguration = "generatedDocumentation" }
-    generatedDocumentation(projects.detektRulesComplexity) { targetConfiguration = "generatedDocumentation" }
-    generatedDocumentation(projects.detektRulesCoroutines) { targetConfiguration = "generatedDocumentation" }
-    generatedDocumentation(projects.detektRulesEmptyBlocks) { targetConfiguration = "generatedDocumentation" }
+    generatedDocumentation(projects.detektRules) { targetConfiguration = "generatedDocumentation" }
     generatedDocumentation(projects.detektRulesKtlintWrapper) { targetConfiguration = "generatedDocumentation" }
-    generatedDocumentation(projects.detektRulesExceptions) { targetConfiguration = "generatedDocumentation" }
     generatedDocumentation(projects.detektRulesLibraries) { targetConfiguration = "generatedDocumentation" }
-    generatedDocumentation(projects.detektRulesNaming) { targetConfiguration = "generatedDocumentation" }
-    generatedDocumentation(projects.detektRulesPerformance) { targetConfiguration = "generatedDocumentation" }
-    generatedDocumentation(projects.detektRulesPotentialBugs) { targetConfiguration = "generatedDocumentation" }
     generatedDocumentation(projects.detektRulesRuleauthors) { targetConfiguration = "generatedDocumentation" }
-    generatedDocumentation(projects.detektRulesStandardLibrary) { targetConfiguration = "generatedDocumentation" }
-    generatedDocumentation(projects.detektRulesStyle) { targetConfiguration = "generatedDocumentation" }
 
-    testImplementation(projects.detektTestUtils)
+    testImplementation(projects.detektTest)
     testImplementation(libs.assertj.core)
     testCompileOnly(libs.jetbrains.annotations)
 }

@@ -10,33 +10,15 @@ val generatedDeprecationsFiles = configurations.resolvable("generatedDeprecation
 }
 
 dependencies {
-    generatedConfig(projects.detektRulesComments) { targetConfiguration = "generatedConfig" }
-    generatedConfig(projects.detektRulesComplexity) { targetConfiguration = "generatedConfig" }
-    generatedConfig(projects.detektRulesCoroutines) { targetConfiguration = "generatedConfig" }
-    generatedConfig(projects.detektRulesEmptyBlocks) { targetConfiguration = "generatedConfig" }
-    generatedConfig(projects.detektRulesExceptions) { targetConfiguration = "generatedConfig" }
-    generatedConfig(projects.detektRulesNaming) { targetConfiguration = "generatedConfig" }
-    generatedConfig(projects.detektRulesPerformance) { targetConfiguration = "generatedConfig" }
-    generatedConfig(projects.detektRulesPotentialBugs) { targetConfiguration = "generatedConfig" }
-    generatedConfig(projects.detektRulesStandardLibrary) { targetConfiguration = "generatedConfig" }
-    generatedConfig(projects.detektRulesStyle) { targetConfiguration = "generatedConfig" }
-    generatedDeprecations(projects.detektRulesComments) { targetConfiguration = "generatedDeprecations" }
-    generatedDeprecations(projects.detektRulesComplexity) { targetConfiguration = "generatedDeprecations" }
-    generatedDeprecations(projects.detektRulesCoroutines) { targetConfiguration = "generatedDeprecations" }
-    generatedDeprecations(projects.detektRulesEmptyBlocks) { targetConfiguration = "generatedDeprecations" }
+    generatedConfig(projects.detektRules) { targetConfiguration = "generatedConfig" }
+    generatedDeprecations(projects.detektRules) { targetConfiguration = "generatedDeprecations" }
     generatedDeprecations(projects.detektRulesKtlintWrapper) { targetConfiguration = "generatedDeprecations" }
-    generatedDeprecations(projects.detektRulesExceptions) { targetConfiguration = "generatedDeprecations" }
     generatedDeprecations(projects.detektRulesLibraries) { targetConfiguration = "generatedDeprecations" }
-    generatedDeprecations(projects.detektRulesNaming) { targetConfiguration = "generatedDeprecations" }
-    generatedDeprecations(projects.detektRulesPerformance) { targetConfiguration = "generatedDeprecations" }
-    generatedDeprecations(projects.detektRulesPotentialBugs) { targetConfiguration = "generatedDeprecations" }
     generatedDeprecations(projects.detektRulesRuleauthors) { targetConfiguration = "generatedDeprecations" }
-    generatedDeprecations(projects.detektRulesStandardLibrary) { targetConfiguration = "generatedDeprecations" }
-    generatedDeprecations(projects.detektRulesStyle) { targetConfiguration = "generatedDeprecations" }
 }
 
-val defaultConfig = layout.projectDirectory.file("src/main/resources/default-detekt-config.yml").asFile
-val deprecationList = layout.projectDirectory.file("src/main/resources/deprecation.properties").asFile
+val defaultConfig = layout.projectDirectory.file("resources/default-detekt-config.yml").asFile
+val deprecationList = layout.projectDirectory.file("resources/deprecation.properties").asFile
 
 val generateDefaultDetektConfig = tasks.register("generateDefaultDetektConfig") {
     inputs.files(generatedConfigFiles)

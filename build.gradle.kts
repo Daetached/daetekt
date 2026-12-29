@@ -10,11 +10,8 @@ plugins {
 
 dependencies {
     dokka(projects.detektApi)
-    dokka(projects.detektPsiUtils)
     dokka(projects.detektTest)
     dokka(projects.detektTestAssertj)
-    dokka(projects.detektTestUtils)
-    dokka(projects.detektTooling)
     dokka("me.daecole.daetekt:detekt-gradle-plugin")
 }
 
@@ -61,9 +58,7 @@ allprojects {
     detekt {
         buildUponDefaultConfig = true
         baseline = file("$rootDir/config/detekt/baseline.xml")
-        if (name in engines) {
-            source.setFrom("$rootDir/$moduleName/src/main/kotlin", "$rootDir/$moduleName/src/test/kotlin")
-        }
+        source.setFrom("$rootDir/$moduleName/src", "$rootDir/$moduleName/test")
 
         dependencies {
             plugin(project(":detekt-rules-ktlint-wrapper"))
@@ -76,9 +71,9 @@ allprojects {
         detekt(project(":detekt-cli:${engines.last()}"))
     }
 
-    val isOlderEngine = name in engines.dropLast(1)
+    val hasSources = childProjects.isEmpty() && name !in engines.dropLast(1)
     tasks.withType<Detekt>().configureEach {
-        enabled = !isOlderEngine
+        enabled = hasSources
         reports {
             checkstyle.required = true
             html.required = true

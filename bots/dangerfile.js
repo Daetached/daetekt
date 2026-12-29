@@ -3,14 +3,14 @@ import { danger, fail, markdown, warn, message, schedule } from "danger";
 // API reference: https://danger.systems/js/reference.html
 const pr = danger.github.pr;
 
-const functionalChanges = danger.git.fileMatch("**/src/main/kotlin/**/*.kt");
-const testChanges = danger.git.fileMatch("**/src/test/kotlin/**/*.kt");
+const functionalChanges = danger.git.fileMatch("detekt-!(gradle-plugin)/src/**/*.kt", "detekt-gradle-plugin/src/main/**/*.kt");
+const testChanges = danger.git.fileMatch("detekt-*/test/**/*.kt", "detekt-gradle-plugin/src/test/**/*.kt");
 const docsChanges = danger.git.fileMatch("**/*.md");
 const rulesChanges = danger.git.fileMatch(
-  "detekt-rules-*/src/main/kotlin/**/*.kt"
+  "detekt-rules*/src/**/*.kt"
 );
 const ruleTestChanges = danger.git.fileMatch(
-  "detekt-rules-*/src/test/kotlin/**/*.kt"
+  "detekt-rules*/test/**/*.kt"
 );
 const detektConfigFileChanges = danger.git.fileMatch(
   "**/default-detekt-config.yml"

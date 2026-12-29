@@ -5,7 +5,7 @@ plugins {
 
 dependencies {
     api(libs.junit.jupiterApi)
-    implementation(projects.detektTestUtils)
+    implementation(projects.detektTest)
 
     testImplementation(libs.kotlin.analysisApiSurface)
 }

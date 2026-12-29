@@ -1,3 +1,4 @@
 libraries:
   ForbiddenPublicDataClass:
     active: true
+    includes: ['**/detekt-api/src/{api,psi}/**']

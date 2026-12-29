@@ -8,6 +8,6 @@ dependencies {
     api(libs.assertj.coreMinimum)
 
     testImplementation(testFixtures(projects.detektApi))
-    testImplementation(projects.detektTestUtils)
+    testImplementation(projects.detektTest)
     testImplementation(libs.opentest4j)
 }

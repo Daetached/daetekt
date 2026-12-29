@@ -7,28 +7,21 @@ plugins {
     id("com.github.gmazzo.buildconfig") version "6.1.2"
 }
 
+formerly("detekt-suppressors")
+
 dependencies {
     api(projects.detektApi)
-    api(projects.detektTooling)
     implementation(kotlinRelease.library(libs.kotlin.analysisApiImplementation))
     compileOnly(kotlinRelease.library(libs.kotlin.analysisApiIntellijImplementationComponents))
     implementation(kotlinRelease.library(libs.kotlin.analysisApiIntellijApiSurfaceComponents))
     api(kotlinRelease.library(libs.kotlin.analysisApiSurface))
     implementation(kotlinRelease.library(libs.kotlin.analysisApiStandaloneSurface))
     implementation(libs.snakeyaml.engine)
-    implementation(projects.detektParser)
-    implementation(projects.detektSuppressors)
-    implementation(projects.detektUtils)
 
     testRuntimeOnly(projects.detektRules)
-    runtimeOnly(projects.detektMetrics)
-    testImplementation(projects.detektReportHtml)
-    testImplementation(projects.detektReportMarkdown)
-    testImplementation(projects.detektReportCheckstyle)
-    testImplementation(projects.detektReportSarif)
+    testImplementation(projects.detektReports)
     testImplementation(projects.detektTest)
     testImplementation(projects.detektTestJunit)
-    testImplementation(projects.detektTestUtils)
     testImplementation(testFixtures(projects.detektApi))
     testImplementation(libs.classgraph)
     testImplementation(libs.assertj.core)
